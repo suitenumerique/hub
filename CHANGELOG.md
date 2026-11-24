@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(frontend) Tell PostHog what stopped the chat: the check of the device
   that failed, or the store that failed and how. #153
+- 🚧(frontend) Prepare the group screens: create a group from the New chat
+  search (whose menu now stays open after each pick), edit its emoji and name,
+  and manage its members and roles. The calls to the Hub are only logged for
+  now: `docs/frontend/groups-api.md` says how to connect them. #173
 
 ### Changed
 
