@@ -267,7 +267,6 @@ run-matrix: \
 	create-env-local-files \
 	data/matrix/synapse \
 	data/matrix/mas
-	@$(MAKE) run-backend
 	@$(COMPOSE_MATRIX) up -d --wait --wait-timeout 180 $(MATRIX_SERVICES)
 .PHONY: run-matrix
 
