@@ -125,6 +125,7 @@ export const Auth = ({ children }: PropsWithChildren) => {
     diagnostic,
     accountId: chatAccountId,
     justSignedIn,
+    step,
   } = useChatConnections(user);
   useSecurityAnalytics();
 
@@ -224,7 +225,7 @@ export const Auth = ({ children }: PropsWithChildren) => {
     chatAccounts.isReconciling ||
     chatStatus === "connecting"
   ) {
-    return <AppLoader />;
+    return <AppLoader step={step} />;
   }
 
   if (chatStatus === "sign-in-required" && user && chatAccountId) {

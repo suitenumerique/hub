@@ -10,6 +10,10 @@ and this project adheres to
 
 - ✨(frontend) Tell PostHog what stopped the chat: the check of the device
   that failed, or the store that failed and how. #153
+- ✨(frontend) Say what the first chat connection is doing on the loading
+  screen: checking the account, preparing the workspace, retrieving the chats.
+  It also links to support, the feedback form for now. Later openings keep the
+  plain loading screen.
 
 ### Changed
 
