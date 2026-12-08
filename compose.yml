@@ -139,7 +139,7 @@ services:
         restart: true
 
   crowdin:
-    image: crowdin/cli:5.6.0
+    image: crowdin/cli:5.6.1
     volumes:
       - ".:/app"
     env_file:
