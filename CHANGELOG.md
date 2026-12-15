@@ -29,6 +29,11 @@ and this project adheres to
 - 🐛(frontend) Say that the browser deleted the keys of the device when it
   did, instead of claiming that no stored data was deleted. #153
 
+### Security
+
+- ⬆️(backend) Update Django to 6.1.4, which fixes CVE-2026-132092 and
+  CVE-2026-124827.
+
 ## [v0.2.0] - 2026-11-23
 
 ### Added
