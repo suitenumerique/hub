@@ -29,8 +29,8 @@ export class ConnectionError {
 export const ANOTHER_TAB_MESSAGE =
   "Another LaSuite Tchap v2 tab is using this session. Close that tab, then try again here. You can keep Tchap open.";
 
-export const STORAGE_CLOSED_MESSAGE =
-  "The browser closed the chat’s storage, for example to free up disk space. Try again to reload the chat. If this happens again, free up space on your computer.";
+export const STORAGE_FAILED_MESSAGE =
+  "The browser can no longer store the chat’s data, for example because disk space is running out. Try again to reload the chat. If this happens again, free up space on your computer.";
 
-export const LOST_KEYS_MESSAGE =
-  "This device’s local keys are missing or no longer match its session. Stored data has not been deleted. A new device session is required.";
+export const DELETED_KEYS_MESSAGE =
+  "Your browser deleted the encryption keys of this device, for example to free up disk space. Reconnect LaSuite Tchap v2 with a new device, then verify it to recover your message history.";

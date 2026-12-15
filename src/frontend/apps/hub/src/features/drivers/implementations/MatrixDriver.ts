@@ -56,6 +56,7 @@ import {
   closeMatrixClient,
   initClient,
   MatrixStorageContinuityError,
+  type StorageFailure,
   startClient,
 } from "@/features/matrix/initMatrix";
 import {
@@ -481,8 +482,8 @@ export class MatrixDriver extends Driver {
   private readonly pendingWork = new Set<Promise<unknown>>();
   private disposed = false;
   private lostDeviceSession = false;
-  /** The store the browser closed under the client: only a reload recovers. */
-  private closedStore: "crypto" | "sync" | null = null;
+  /** The store that failed under the client: only a reload recovers. */
+  private storageFailure: StorageFailure | null = null;
   private clearProjectionOnClose = false;
   private clientAbort = new AbortController();
   /** Reaction checks of loaded pages: a few at once, one per event. */
@@ -3363,7 +3364,8 @@ export class MatrixDriver extends Driver {
     if (typeof window === "undefined") {
       return { status: "connecting", chatUser: null };
     }
-    if (this.closedStore) return this.storageClosedState(this.closedStore);
+    if (this.storageFailure)
+      return this.storageFailedState(this.storageFailure);
     this.setStorageOwner(user);
     try {
       // Reserve credentials and sync storage before reading either. The crypto
@@ -3375,9 +3377,11 @@ export class MatrixDriver extends Driver {
       this.assertOwner();
       return await this.connectSession(user);
     } catch (error) {
-      // A store closed while connecting aborts the startup: the reload screen,
-      // not that abort. The refetch the closure asks for joins this attempt.
-      if (this.closedStore) return this.storageClosedState(this.closedStore);
+      // A store failing while connecting aborts the startup: the reload
+      // screen, not that abort. The refetch the failure asks for joins this
+      // attempt.
+      if (this.storageFailure)
+        return this.storageFailedState(this.storageFailure);
       if (error instanceof MatrixOwnershipError) {
         return { status: "blocked", chatUser: null, reason: error.reason };
       }
@@ -3688,7 +3692,7 @@ export class MatrixDriver extends Driver {
       syncStoreDbName: this.key(SYNC_STORE_DB_NAME),
       cryptoStoreDbName: this.cryptoStoreDbName(user),
       tokenRefreshFunction: this.buildTokenRefreshFunction(user),
-      onStorageClosed: (store) => this.onStorageClosed(store, generation),
+      onStorageFailed: (failure) => this.onStorageFailed(failure, generation),
       onSyncStoreReady: async (client, joinedRoomIds) => {
         assertActive();
         this.mx = client;
@@ -4679,33 +4683,39 @@ export class MatrixDriver extends Driver {
   }
 
   /**
-   * The browser closed a store under the running client: storage eviction
-   * under low disk space, corruption, cleared site data (#153). Like Element
-   * (MatrixClientPeg.onUnexpectedStoreClose), stop the client at once and ask
-   * for a reload: the Rust crypto store never reopens, so every message would
-   * fail to decrypt, and each further `/sync` would acknowledge to-device room
-   * keys it can no longer store. The server keeps those until then.
+   * A store failed under the running client (#153): closed by the browser
+   * (storage eviction under low disk space, corruption, cleared site data), or
+   * failing while open (a full disk). Like Element
+   * (MatrixClientPeg.onUnexpectedStoreClose), the client is already stopped
+   * and a reload is offered: the Rust crypto store never recovers, so every
+   * message would fail to decrypt, and each further `/sync` would acknowledge
+   * to-device room keys it can no longer store. The server keeps those until
+   * then.
    */
-  private storageClosedState(store: "crypto" | "sync"): ChatConnectionState {
+  private storageFailedState(failure: StorageFailure): ChatConnectionState {
     return {
       status: "blocked",
       chatUser: null,
-      reason: "storage-closed",
-      diagnostic: { store },
+      reason: "storage-failed",
+      diagnostic: {
+        store: failure.store,
+        signal: failure.signal,
+        ...(failure.result && { result: failure.result }),
+      },
     };
   }
 
-  private onStorageClosed(store: "crypto" | "sync", generation: number): void {
+  private onStorageFailed(failure: StorageFailure, generation: number): void {
     if (
       this.disposed ||
-      this.closedStore ||
+      this.storageFailure ||
       generation !== this.clientGeneration
     )
       return;
     console.warn(
-      `The browser closed the ${store} store of the chat: reload the page.`,
+      `The ${failure.store} store of the chat failed (${failure.signal}): reload the page.`,
     );
-    this.closedStore = store;
+    this.storageFailure = failure;
     this.teardownClient();
     this.emit({ type: "connection:invalidated" });
   }

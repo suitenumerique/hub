@@ -18,6 +18,21 @@ import { MatrixUserInterface } from "./types";
 import { ownSyncStore } from "./ownedSyncStore";
 import { preloadRustCrypto } from "./preloadRustCrypto";
 import { watchDatabaseClosure } from "./storageClosure";
+import {
+  guardCryptoStorage,
+  STORAGE_CHECK_DB_NAME,
+  type StorageCheckResult,
+  type StorageFailureSignal,
+} from "./storageFailure";
+
+/** What stopped the client, for the screen and analytics. */
+export type StorageFailure = {
+  store: "crypto" | "sync";
+  /** How the failure showed: a store closed, or a signal its check confirmed. */
+  signal: "closed" | StorageFailureSignal;
+  /** The check that confirmed it. */
+  result?: StorageCheckResult;
+};
 
 type InitClientOptions = {
   /** Recheck ownership and client generation after asynchronous startup steps. */
@@ -39,11 +54,12 @@ type InitClientOptions = {
     joinedRoomIds: string[] | null,
   ) => Promise<void>;
   /**
-   * The browser closed a store under the running client: storage eviction
-   * under low disk space, corruption, cleared site data. Neither store
-   * reopens. Each store reports it once.
+   * A store failed under the running client: closed by the browser (eviction
+   * under low disk space, corruption, cleared site data), or failing while
+   * open (a full disk). Neither store recovers without a reload. The client
+   * is already stopped. Called at most once per store.
    */
-  onStorageClosed?: (store: "crypto" | "sync") => void;
+  onStorageFailed?: (failure: StorageFailure) => void;
 };
 
 type MatrixClientStores = {
@@ -59,6 +75,22 @@ const startingClients = new WeakMap<MatrixClient, Promise<void>>();
 const handOverSavedSync = new WeakMap<MatrixClient, () => void>();
 const closingClients = new WeakMap<MatrixClient, Promise<void>>();
 const cryptoStoreWatches = new WeakMap<MatrixClient, () => void>();
+
+/**
+ * Stops the client at once, before the SDK requests its next `/sync`: that
+ * request would acknowledge the room keys of the current batch, which the
+ * server keeps until then. The sync cache stops saving too, so that the next
+ * load resumes from before that batch and gets its keys again.
+ */
+const failStorage = (
+  mx: MatrixClient,
+  failure: StorageFailure,
+  onStorageFailed: InitClientOptions["onStorageFailed"],
+) => {
+  void stores.get(mx)?.();
+  mx.stopClient();
+  onStorageFailed?.(failure);
+};
 
 /** The database matrix-sdk-crypto-wasm opens for a crypto store prefix. */
 const rustCryptoDbName = (prefix: string) => `${prefix}::matrix-sdk-crypto`;
@@ -95,6 +127,7 @@ const databaseKinds = (databases: IDBDatabaseInfo[]): string =>
         if (name.endsWith("::matrix-sdk-crypto")) return "crypto";
         if (name.startsWith("matrix-js-sdk:")) return "sync";
         if (name.startsWith("hub-conversation-search:")) return "search";
+        if (name === STORAGE_CHECK_DB_NAME) return "check";
         return "other";
       }),
     ),
@@ -246,7 +279,13 @@ const buildClient = (
   saveOnMembershipChange(indexedDBStore);
   // Like Element's MatrixClientPeg.onUnexpectedStoreClose. A store closed on
   // purpose, or degraded to memory, does not emit it.
-  indexedDBStore.on("closed", () => options.onStorageClosed?.("sync"));
+  indexedDBStore.on("closed", () =>
+    failStorage(
+      mx,
+      { store: "sync", signal: "closed" },
+      options.onStorageFailed,
+    ),
+  );
   stores.set(mx, ownSyncStore(indexedDBStore));
   return { mx, indexedDBStore, cryptoStoreDbName };
 };
@@ -255,7 +294,7 @@ const startupClient = async (
   { mx, indexedDBStore, cryptoStoreDbName }: MatrixClientStores,
   user: MatrixUserInterface,
   assertActive: () => void,
-  onStorageClosed?: InitClientOptions["onStorageClosed"],
+  onStorageFailed?: InitClientOptions["onStorageFailed"],
 ): Promise<string[] | null> => {
   // Validate (and refresh when possible) the persisted OIDC session before
   // opening either IndexedDB store. A local MAS/Synapse reset invalidates both
@@ -324,12 +363,17 @@ const startupClient = async (
   assertActive();
   await mx.initRustCrypto({ cryptoDatabasePrefix: cryptoStoreDbName });
   assertActive();
-  cryptoStoreWatches.set(
-    mx,
-    watchDatabaseClosure(rustCryptoDbName(cryptoStoreDbName), () =>
-      onStorageClosed?.("crypto"),
-    ),
+  const cryptoDbName = rustCryptoDbName(cryptoStoreDbName);
+  const stopWatch = watchDatabaseClosure(cryptoDbName, () =>
+    failStorage(mx, { store: "crypto", signal: "closed" }, onStorageFailed),
   );
+  const stopGuard = guardCryptoStorage(mx, cryptoDbName, (signal, result) =>
+    failStorage(mx, { store: "crypto", signal, result }, onStorageFailed),
+  );
+  cryptoStoreWatches.set(mx, () => {
+    stopWatch();
+    stopGuard();
+  });
   if (published) {
     const own = await mx.getCrypto()!.getOwnDeviceKeys();
     assertActive();
@@ -452,7 +496,7 @@ export const initClient = async (
       client,
       user,
       assertActive,
-      options.onStorageClosed,
+      options.onStorageFailed,
     );
     await options.onSyncStoreReady?.(client.mx, joinedRoomIds);
     assertActive();

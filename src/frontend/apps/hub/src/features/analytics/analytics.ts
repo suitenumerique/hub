@@ -5,6 +5,11 @@ import type {
   ChatNotificationLevel,
   LocalChat,
 } from "@/features/drivers/types";
+import type {
+  StorageCheckResult,
+  StorageFailureSignal,
+} from "@/features/matrix/storageFailure";
+import type { StoragePersistence } from "@/features/storage/persistentStorage";
 
 export type ChatType = "dm" | "dm_group";
 
@@ -23,14 +28,26 @@ type AnalyticsEvents = {
     reason: string;
     /** The device continuity check that failed (`storage-continuity`). */
     check?: string;
-    /** The store the browser closed first (`storage-closed`). */
+    /** The store that failed first (`storage-failed`). */
     store?: string;
     /** Kinds of the databases left when the crypto store is missing. */
     stores_left?: string;
+    /** How the store failure showed (`storage-failed`). */
+    signal?: string;
+    /** The storage check that confirmed it, unless the store closed. */
+    result?: string;
+  };
+  /**
+   * A failure the crypto store could explain, checked on the storage itself,
+   * which proved healthy. Once per signal and result in a page.
+   */
+  "storage:checked": {
+    signal: StorageFailureSignal;
+    result: StorageCheckResult;
   };
   /** Whether the browser keeps the Hub's storage when disk space runs low. */
   "storage:persistence": {
-    result: "persisted" | "granted" | "denied" | "unsupported";
+    result: StoragePersistence;
     /** Storage used by the Hub's origin, rounded. */
     usage_mb?: number;
   };

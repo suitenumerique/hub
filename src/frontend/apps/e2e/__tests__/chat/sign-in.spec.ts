@@ -16,8 +16,8 @@ import {
 import { ChatPage } from "./utils/pages/chat-page";
 import {
   ConnectionError,
-  LOST_KEYS_MESSAGE,
-  STORAGE_CLOSED_MESSAGE,
+  DELETED_KEYS_MESSAGE,
+  STORAGE_FAILED_MESSAGE,
 } from "./utils/pages/connection-error";
 
 /**
@@ -131,9 +131,9 @@ test.describe("Real sign-in", () => {
 
     await test.step("the browser deletes the keys of the device", async () => {
       await deleteHubDatabases(page);
-      await blocked.expectShown(STORAGE_CLOSED_MESSAGE);
+      await blocked.expectShown(STORAGE_FAILED_MESSAGE);
       await blocked.tryAgainButton.click();
-      await blocked.expectShown(LOST_KEYS_MESSAGE);
+      await blocked.expectShown(DELETED_KEYS_MESSAGE);
     });
 
     await test.step("the chat signs in again on a new device", async () => {

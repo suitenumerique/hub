@@ -25,6 +25,7 @@ import {
 import type { MatrixDriverSettings } from "./config";
 import { MatrixKeyBackup } from "./keyBackup";
 import { securityFailureReason, securitySendError } from "./securityErrors";
+import { suspectCryptoStorage } from "./storageFailure";
 
 const SECRET_WAIT_TIMEOUT = 60_000;
 const SERVER_CHECK_INTERVAL = 60_000;
@@ -377,6 +378,11 @@ export class MatrixSecurity {
       if (this.stopped || revision !== this.identityRevision) return;
       this.inspectionFailure = { area, cause };
       const issue = { area, reason: securityFailureReason(cause) };
+      // The crypto store answers most of the inspection: a failing one shows
+      // here as an unknown error, and would ask a verified device to set up
+      // encryption.
+      if (issue.reason === "storage" || issue.reason === "unknown")
+        suspectCryptoStorage(this.mx, "security-check");
       if (area === "trust") {
         this.publish({ issue, trust: "checking", canSendEncrypted: false });
       } else {
