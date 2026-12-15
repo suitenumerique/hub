@@ -90,10 +90,17 @@ const ConnectionErrorShown = ({
   reason: string;
   diagnostic?: ChatConnectionState["diagnostic"];
 }) => {
-  const { check, store, stores_left } = diagnostic ?? {};
+  const { check, store, stores_left, signal, result } = diagnostic ?? {};
   useEffect(() => {
-    trackEvent("connection:error-shown", { reason, check, store, stores_left });
-  }, [reason, check, store, stores_left]);
+    trackEvent("connection:error-shown", {
+      reason,
+      check,
+      store,
+      stores_left,
+      signal,
+      result,
+    });
+  }, [reason, check, store, stores_left, signal, result]);
   return null;
 };
 
@@ -244,13 +251,20 @@ export const Auth = ({ children }: PropsWithChildren) => {
         );
         break;
       case "storage-continuity":
-        message = t(
-          "This device’s local keys are missing or no longer match its session. Stored data has not been deleted. A new device session is required.",
-        );
+        // A missing crypto store means the browser deleted the keys (#153).
+        // The other checks find data kept on the device but unusable.
+        message =
+          diagnostic?.check === "crypto-store-missing"
+            ? t(
+                "Your browser deleted the encryption keys of this device, for example to free up disk space. Reconnect LaSuite Tchap v2 with a new device, then verify it to recover your message history.",
+              )
+            : t(
+                "This device’s local keys are missing or no longer match its session. Stored data has not been deleted. A new device session is required.",
+              );
         break;
-      case "storage-closed":
+      case "storage-failed":
         message = t(
-          "The browser closed the chat’s storage, for example to free up disk space. Try again to reload the chat. If this happens again, free up space on your computer.",
+          "The browser can no longer store the chat’s data, for example because disk space is running out. Try again to reload the chat. If this happens again, free up space on your computer.",
         );
         break;
       case "sign-in-failed":

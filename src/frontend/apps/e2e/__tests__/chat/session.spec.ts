@@ -15,8 +15,8 @@ import { ChatPage } from "./utils/pages/chat-page";
 import {
   ANOTHER_TAB_MESSAGE,
   ConnectionError,
-  LOST_KEYS_MESSAGE,
-  STORAGE_CLOSED_MESSAGE,
+  DELETED_KEYS_MESSAGE,
+  STORAGE_FAILED_MESSAGE,
 } from "./utils/pages/connection-error";
 
 /** E2E-03: a reload restores the session without signing in again. */
@@ -125,11 +125,11 @@ test("stops the chat when the browser deletes its storage", async ({
 
   await test.step("the browser deletes the storage of the open chat", async () => {
     await deleteHubDatabases(chat.page);
-    await blocked.expectShown(STORAGE_CLOSED_MESSAGE);
+    await blocked.expectShown(STORAGE_FAILED_MESSAGE);
   });
 
   await test.step("the reload finds the keys of the device gone", async () => {
     await blocked.tryAgainButton.click();
-    await blocked.expectShown(LOST_KEYS_MESSAGE);
+    await blocked.expectShown(DELETED_KEYS_MESSAGE);
   });
 });
