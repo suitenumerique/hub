@@ -12,9 +12,13 @@ from django.utils import timezone
 
 from lasuite.drf.models.choices import RoleChoices
 
-from core.models import Group, GroupAccess
+from core.models import Group, GroupUserAccess
 
-from hub.configuration import MatrixHomeserverConfig, MessagingBackendKind
+from hub.configuration import (
+    MatrixHomeserverConfig,
+    MessagingBackendConfig,
+    MessagingBackendKind,
+)
 from messaging_backends.matrix.models import (
     MatrixRoom,
     MatrixRoomState,
@@ -43,22 +47,38 @@ class MatrixService:
     @classmethod
     def from_homeserver_hrid(cls, backend_hrid: str, hrid: str) -> Self:
         """Create a MatrixService instance from a homeserver HRID."""
-        for backend_config in settings.MESSAGING_BACKEND_CONFIG:
-            if (
-                backend_config.hrid == backend_hrid
-                and backend_config.kind == MessagingBackendKind.MATRIX
-            ):
-                for homeserver_config in backend_config.mx_homeserver:
-                    if homeserver_config.hrid == hrid:
-                        return cls(homeserver_config)
-        raise ValueError(f"No Matrix homeserver config found for HRID: {hrid}")
+        matrix_homeservers_by_backend = {
+            backend.hrid: {
+                homeserver.hrid: homeserver for homeserver in backend.matrix_homeservers
+            }
+            for backend in settings.MESSAGING_BACKEND_CONFIG
+            if backend.kind is MessagingBackendKind.MATRIX
+        }
+
+        try:
+            matrix_homeservers = matrix_homeservers_by_backend[backend_hrid]
+        except KeyError:
+            raise ValueError(
+                f"Matrix messaging backend {backend_hrid!r} doesn't exists"
+            ) from None
+
+        try:
+            homeserver_config = matrix_homeservers[hrid]
+        except KeyError:
+            raise ValueError(
+                f"Matrix homeserver {hrid!r} for backend {backend_hrid!r} doesn't exists"
+            ) from None
+
+        return cls(homeserver_config)
 
     def __init__(self, homeserver_config: MatrixHomeserverConfig):
         self.homeserver_hrid = homeserver_config.hrid
         self.homeserver_config = homeserver_config
         self.client = MatrixClient(homeserver_config)
 
-    def _get_user_mx_id(self, user: settings.AUTH_USER_MODEL, user_access_token: str):
+    def _get_user_matrix_identifier(
+        self, user: settings.AUTH_USER_MODEL, user_access_token: str
+    ):
         """Update or create a MatrixUser entry for the given Hub user."""
         try:
             mx_user = MatrixUser.objects.get(
@@ -70,25 +90,25 @@ class MatrixService:
         if not mx_user or mx_user.updated_at < (
             timezone.now() - datetime.timedelta(days=7)
         ):
-            user_mx_id = self.client.whoami(user_access_token)
+            user_matrix_identifier = self.client.whoami(user_access_token)
 
             mx_user, _updated = MatrixUser.objects.update_or_create(
                 user=user,
                 homeserver_hrid=self.homeserver_hrid,
                 defaults={
-                    "mx_id": user_mx_id,
+                    "matrix_identifier": user_matrix_identifier,
                 },
             )
 
             logger.info(
-                "user=%s, homeserver=%s, mx_user=%s, mx_id=%s, action=matrix-updated-mx-id",
+                "user=%s, homeserver=%s, mx_user=%s, matrix_identifier=%s, action=matrix-updated-matrix-id",
                 user.pk,
                 self.homeserver_hrid,
-                user_mx_id,
                 mx_user.pk,
+                user_matrix_identifier,
             )
 
-        return mx_user.mx_id
+        return mx_user.matrix_identifier
 
     def get_or_create_control_room(self) -> Tuple[str, bool]:
         """Ensure the control room exists and return its room ID."""
@@ -152,12 +172,14 @@ class MatrixService:
             invitees: A list of Matrix IDs to invite to the room.
             allow_external_guests: Whether to allow external guests in the room.
         """
-        user_mx_id = self._get_user_mx_id(user, user_access_token)
+        user_matrix_identifier = self._get_user_matrix_identifier(
+            user, user_access_token
+        )
 
         if (
             not allow_external_guests
             and invitees
-            and not _check_invitees_same_homeserver(user_mx_id, invitees)
+            and not _check_invitees_same_homeserver(user_matrix_identifier, invitees)
         ):
             raise MatrixServiceError(
                 "External guests are not allowed in this room."
@@ -181,7 +203,7 @@ class MatrixService:
             invite=invitees,
             power_level_content_override={
                 "users": {
-                    user_mx_id: 100,
+                    user_matrix_identifier: 100,
                     self.homeserver_config.bot_mxid: 110,
                 },
                 "users_default": 0,
@@ -201,7 +223,7 @@ class MatrixService:
             },
             preset="private_chat",
             topic=None,
-            auth_user=user_mx_id,
+            auth_user=user_matrix_identifier,
             auth_access_token=user_access_token,
         )["room_id"]
 
@@ -226,7 +248,7 @@ class MatrixService:
             state=MatrixRoomState.ACTIVE,
         )
 
-        GroupAccess.objects.create(
+        GroupUserAccess.objects.create(
             group=group,
             user=user,
             role=RoleChoices.ADMIN,
@@ -327,7 +349,7 @@ class MatrixService:
         successor room is created from the requester, the other human members are
         invited, the predecessor is registered and then frozen when possible.
         """
-        user_mx_id = self._get_user_mx_id(user, access_token)
+        user_matrix_identifier = self._get_user_matrix_identifier(user, access_token)
 
         if MatrixRoom.objects.filter(room_id=source_room_id).exists():
             raise MatrixServiceError("This room is already registered as a Hub group.")
@@ -335,7 +357,7 @@ class MatrixService:
         state = self.client.room_state(source_room_id, access_token)
         joined = self.client.joined_members(source_room_id, access_token)
 
-        if user_mx_id not in joined:
+        if user_matrix_identifier not in joined:
             raise MatrixServiceError("Requester is not joined to the source room.")
 
         bot_mxid = self.homeserver_config.bot_mxid
@@ -346,13 +368,13 @@ class MatrixService:
             )
 
         if not allow_external_guests and not _check_invitees_same_homeserver(
-            user_mx_id, human_members
+            user_matrix_identifier, human_members
         ):
             raise MatrixServiceError("External guests are not allowed in this room.")
 
         power_levels = self._state_by_type(state, "m.room.power_levels")
         actor_level = power_levels.get("users", {}).get(
-            user_mx_id, power_levels.get("users_default", 0)
+            user_matrix_identifier, power_levels.get("users_default", 0)
         )
         tombstone_level = power_levels.get("events", {}).get(
             "m.room.tombstone", power_levels.get("state_default", 50)
@@ -371,7 +393,7 @@ class MatrixService:
             homeserver_hrid=self.homeserver_hrid,
             state=MatrixRoomState.PREDECESSOR,
         )
-        GroupAccess.objects.create(
+        GroupUserAccess.objects.create(
             group=group,
             user=user,
             role=RoleChoices.ADMIN,
@@ -383,7 +405,9 @@ class MatrixService:
             is_encrypted=bool(self._state_by_type(state, "m.room.encryption")),
         )
 
-        other_members = [mxid for mxid in human_members if mxid != user_mx_id]
+        other_members = [
+            mxid for mxid in human_members if mxid != user_matrix_identifier
+        ]
 
         successor_id = self.client.create_room(
             room_name=name,
@@ -397,7 +421,7 @@ class MatrixService:
             invite=other_members,
             power_level_content_override={
                 "users": {
-                    user_mx_id: 100,
+                    user_matrix_identifier: 100,
                     self.homeserver_config.bot_mxid: 110,
                 },
                 "users_default": 0,
@@ -415,7 +439,7 @@ class MatrixService:
             },
             preset="private_chat",
             topic=None,
-            auth_user=user_mx_id,
+            auth_user=user_matrix_identifier,
             auth_access_token=access_token,
         )["room_id"]
 

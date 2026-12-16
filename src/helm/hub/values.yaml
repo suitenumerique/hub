@@ -306,7 +306,7 @@ matrix:
   sync:
     enabled: false
 
-    ## @param matrix.sync.workers List of homeserver hrids (from settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver) to run a /sync worker for
+    ## @param matrix.sync.workers List of homeserver hrids (from settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers) to run a /sync worker for
     workers: []
 
     ## @param matrix.sync.image Configure the Matrix /sync worker container image

@@ -90,7 +90,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("homeserver_hrid", models.CharField(max_length=255)),
-                ("mx_id", models.CharField(max_length=255, unique=True)),
+                ("matrix_identifier", models.CharField(max_length=255, unique=True)),
                 (
                     "user",
                     models.OneToOneField(

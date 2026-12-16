@@ -16,7 +16,18 @@ class MatrixRoomState(models.TextChoices):
     SUCCESSOR_PENDING = "successor_pending", _("Successor pending")
 
 
-class MatrixUser(BaseModel):
+class MatrixResourceBaseModel(BaseModel):
+    # TODO: Type to MatrixIdentifier()
+    matrix_identifier = models.CharField(
+        # https://spec.matrix.org/latest/appendices/#common-identifier-format: MUST NOT exceed 255 bytes
+        max_length=255,
+    )
+
+    class Meta:
+        abstract = True
+
+
+class MatrixUser(MatrixResourceBaseModel):
     """Model to store the mapping between a Hub user and their Matrix account."""
 
     user = models.OneToOneField(
@@ -25,19 +36,24 @@ class MatrixUser(BaseModel):
         related_name="matrix_user",
     )
     homeserver_hrid = models.CharField(max_length=255)
-    mx_id = models.CharField(max_length=255, unique=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint("matrix_identifier", name="unique_matrix_user_id"),
+        ]
 
 
-class MatrixRoom(BaseModel):
+class MatrixRoom(MatrixResourceBaseModel):
     """Model to store the mapping between a Hub group and its Matrix room."""
 
     group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="rooms")
     room_id = models.CharField(max_length=255, unique=True)
     homeserver_hrid = models.CharField(max_length=255)
-    state = models.CharField(max_length=32, choices=MatrixRoomState.choices)
+    state = models.CharField(choices=MatrixRoomState.choices)
 
     class Meta:
         constraints = [
+            models.UniqueConstraint("matrix_identifier", name="unique_matrix_room_id"),
             models.UniqueConstraint(
                 fields=("group",),
                 condition=Q(state=MatrixRoomState.ACTIVE),

@@ -247,7 +247,7 @@ class MatrixClient:
         try:
             response = requests.post(
                 self.get_url("/_matrix/client/v3/register"),
-                params={"user_id": self.homeserver_config.as_bot_mxid},
+                params={"user_id": self.homeserver_config.application_service_bot_mxid},
                 json={"type": "m.login.application_service", "username": username},
                 headers={
                     "Authorization": f"Bearer {self.homeserver_config.access_token}",
@@ -326,7 +326,7 @@ class MatrixClient:
         """Fetch the next sync batch for one homeserver and return the ``next_batch`` token.
 
         ``self.homeserver_config`` is one entry of
-        ``settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver``.
+        ``settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers``.
         The request blocks server-side (long-polling) up to
         ``self.homeserver_config.sync_timeout`` seconds and returns the new ``next_batch``
         token (``since`` for the next call as soon as the server answers). A transient

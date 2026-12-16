@@ -31,16 +31,16 @@ class Command(BaseCommand):
             "--hrid",
             required=False,
             help="Human-readable identifier (hrid) of the homeserver to sync, "
-            "as present in settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver.",
+            "as present in settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers.",
         )
 
     @staticmethod
     def _iter_matrix_homeservers():
         """Yield every configured Matrix homeserver from MESSAGING_BACKEND_CONFIG."""
         for backend in settings.MESSAGING_BACKEND_CONFIG:
-            if backend.kind != MessagingBackendKind.MATRIX:
+            if backend.kind is not MessagingBackendKind.MATRIX:
                 continue
-            yield from backend.mx_homeserver
+            yield from backend.matrix_homeservers
 
     def handle(self, *args, **options):
         """Resolve the homeserver configuration and block on the sync loop."""
@@ -55,7 +55,9 @@ class Command(BaseCommand):
             self.stdout.write(
                 f"Checking bot user for homeserver {homeserver_config.hrid}..."
             )
-            bot_user_mx_id, bot_user_created = service.provision_hub_bot_user()
+            bot_user_matrix_identifier, bot_user_created = (
+                service.provision_hub_bot_user()
+            )
             if bot_user_created:
                 self.stdout.write(
                     self.style.SUCCESS(

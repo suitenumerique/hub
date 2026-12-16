@@ -118,7 +118,7 @@
 | Name                                                      | Description                                                                                                  | Value            |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- |
 | `matrix.sync.enabled`                                     | Enable the Matrix /sync worker deployments (one per configured homeserver)                                   | `false`          |
-| `matrix.sync.workers`                                     | List of homeserver hrids (from settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver) to run a /sync worker for | `[]`             |
+| `matrix.sync.workers`                                     | List of homeserver hrids (from settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers) to run a /sync worker for | `[]`             |
 | `matrix.sync.image`                                       | Configure the Matrix /sync worker container image                                                            | `{}`             |
 | `matrix.sync.image.repository`                            | Repository to use to pull hub's backend container image                                                      |                  |
 | `matrix.sync.image.tag`                                   | hub's backend container tag                                                                                  |                  |

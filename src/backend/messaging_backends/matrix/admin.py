@@ -12,14 +12,14 @@ class MatrixUserAdmin(admin.ModelAdmin):
     list_display = (
         "id",
         "user",
+        "matrix_identifier",
         "homeserver_hrid",
-        "mx_id",
         "created_at",
         "updated_at",
     )
     search_fields = (
         "id",
-        "mx_id",
+        "matrix_identifier",
         "homeserver_hrid",
         "user__email",
         "user__admin_email",
@@ -35,7 +35,7 @@ class MatrixRoomAdmin(admin.ModelAdmin):
 
     list_display = (
         "id",
-        "room_id",
+        "matrix_identifier",
         "homeserver_hrid",
         "group",
         "state",
@@ -43,7 +43,7 @@ class MatrixRoomAdmin(admin.ModelAdmin):
         "updated_at",
     )
     list_filter = ("state", "homeserver_hrid")
-    search_fields = ("id", "room_id", "homeserver_hrid", "group__name")
+    search_fields = ("id", "matrix_identifier", "homeserver_hrid", "group__name")
     readonly_fields = ("id", "created_at", "updated_at")
     ordering = ("state", "-updated_at")
     raw_id_fields = ("group",)

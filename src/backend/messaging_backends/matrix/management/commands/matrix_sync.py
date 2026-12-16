@@ -27,16 +27,16 @@ class Command(BaseCommand):
             "--hrid",
             required=True,
             help="Human-readable identifier (hrid) of the homeserver to sync, "
-            "as present in settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver.",
+            "as present in settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers.",
         )
 
     @staticmethod
     def _iter_matrix_homeservers():
         """Yield every configured Matrix homeserver from MESSAGING_BACKEND_CONFIG."""
         for backend in settings.MESSAGING_BACKEND_CONFIG:
-            if backend.kind != MessagingBackendKind.MATRIX:
+            if backend.kind is not MessagingBackendKind.MATRIX:
                 continue
-            yield from backend.mx_homeserver
+            yield from backend.matrix_homeservers
 
     def handle(self, *args, **options):
         """Resolve the homeserver configuration and block on the sync loop."""
@@ -52,7 +52,7 @@ class Command(BaseCommand):
         if homeserver_config is None:
             raise CommandError(
                 f"No Matrix homeserver configured with hrid {hrid!r} in "
-                "settings.MESSAGING_BACKEND_CONFIG[*].mx_homeserver."
+                "settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers."
             )
 
         self.stdout.write(
