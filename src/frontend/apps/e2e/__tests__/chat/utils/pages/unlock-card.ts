@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from "@playwright/test";
 
-import { SYNC_TIMEOUT } from "../env";
+import { EXTERNAL_CLIENT, SYNC_TIMEOUT } from "../env";
 
 /**
  * The card that unlocks the messages of a device that is not verified, in place
@@ -55,6 +55,31 @@ export class UnlockCard {
 
   async startAgain(): Promise<void> {
     await this.button("Start again").click();
+  }
+
+  async cancel(): Promise<void> {
+    await this.button("Cancel verification").click();
+  }
+
+  /**
+   * Asks to show the emojis in the person's client, which the Hub opens in a
+   * new tab. The test closes it: another device stands in for it.
+   */
+  async compareInAnotherTab(): Promise<void> {
+    await this.openClient(`Open ${EXTERNAL_CLIENT.label} on my computer`);
+  }
+
+  /** Opens the client to set up encryption there, then closes it. */
+  async openClientToSetUp(): Promise<void> {
+    await this.openClient(`Open ${EXTERNAL_CLIENT.label}`);
+  }
+
+  private async openClient(buttonName: string): Promise<void> {
+    const opened = this.page.context().waitForEvent("page");
+    await this.button(buttonName).click();
+    const tab = await opened;
+    await tab.waitForURL(`${EXTERNAL_CLIENT.url}**`);
+    await tab.close();
   }
 
   private button(name: string): Locator {

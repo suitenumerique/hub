@@ -2,6 +2,7 @@ import {
   Browser,
   BrowserContext,
   BrowserContextOptions,
+  Page,
   test as base,
 } from "@playwright/test";
 
@@ -29,6 +30,10 @@ export type OpenHubOptions = {
   context?: BrowserContext;
   /** First page to open. */
   path?: string;
+  /** Runs before the Hub loads, to hold some of its requests for example. */
+  beforeLoad?: (page: Page) => Promise<unknown>;
+  /** `false` to return while the chat still connects. */
+  waitForChat?: boolean;
 };
 
 type ChatFixtures = {
@@ -102,13 +107,18 @@ export const test = base.extend<ChatFixtures & { chatTimeout: void }>({
       contexts,
     );
     await use({
-      open: async (person, { context, path = "/chat/new" } = {}) => {
+      open: async (
+        person,
+        { context, path = "/chat/new", beforeLoad, waitForChat = true } = {},
+      ) => {
         const browserContext = context ?? (await createContext());
         await signInToHubBackend(browserContext, person);
         const page = await browserContext.newPage();
         await storeMatrixSession(page, person, await issueDevice(person));
+        await beforeLoad?.(page);
         const chat = new ChatPage(page, person);
-        await chat.goto(path);
+        if (waitForChat) await chat.goto(path);
+        else await page.goto(path);
         return chat;
       },
     });
