@@ -182,19 +182,7 @@ export class CryptoDevice {
    * rejects on this side, as the person would on their other device.
    */
   async acceptVerification(): Promise<SasVerification> {
-    let request: VerificationRequest | undefined;
-    await expect
-      .poll(
-        () => {
-          request = this.requests.find(
-            (candidate) => candidate.phase === VerificationPhase.Requested,
-          );
-          return Boolean(request);
-        },
-        { timeout: SYNC_TIMEOUT, message: "No verification request arrived." },
-      )
-      .toBe(true);
-    const current = request!;
+    const current = await this.nextRequest();
     const finished = new Promise<VerificationPhase>((resolve) => {
       const onChange = () => {
         if (
@@ -237,6 +225,47 @@ export class CryptoDevice {
       mismatch: () => callbacks.mismatch(),
       finished,
     };
+  }
+
+  /** Turns down the next verification request, as the person would. */
+  async declineVerification(): Promise<void> {
+    const request = await this.nextRequest();
+    await request.cancel();
+  }
+
+  /** Waits until a verification request waits for an answer here. */
+  async expectVerificationRequest(): Promise<void> {
+    await this.nextRequest();
+  }
+
+  /** Waits until no request waits for an answer here: the Hub withdrew it. */
+  async expectNoVerificationRequest(): Promise<void> {
+    await expect
+      .poll(
+        () =>
+          this.requests.some(
+            (request) => request.phase === VerificationPhase.Requested,
+          ),
+        { timeout: SYNC_TIMEOUT, message: "A verification request remains." },
+      )
+      .toBe(false);
+  }
+
+  /** Waits for the request of a verification that no one accepted yet. */
+  private async nextRequest(): Promise<VerificationRequest> {
+    let request: VerificationRequest | undefined;
+    await expect
+      .poll(
+        () => {
+          request = this.requests.find(
+            (candidate) => candidate.phase === VerificationPhase.Requested,
+          );
+          return Boolean(request);
+        },
+        { timeout: SYNC_TIMEOUT, message: "No verification request arrived." },
+      )
+      .toBe(true);
+    return request!;
   }
 
   /**
