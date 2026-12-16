@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tchap Lab · proto</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side" id="side">
+    <div class="side__top">
+      <div class="side__bar">
+        <img class="logo" src="assets/logo.svg" alt="Tchap Lab" width="149" height="40">
+        <div class="side__actions">
+          <button class="btn btn--s" data-off data-tip="Rechercher ⌘K" data-ic="Zoom"></button>
+          <i class="vsep"></i>
+          <button class="btn btn--s" id="filter" data-ic="Filter"></button>
+          <button class="btn btn--s btn--brand" data-off data-tip="Nouvelle discussion" data-ic="Plus"></button>
+        </div>
+      </div>
+      <div class="dropzone" id="dropzone">Déposez ici pour créer une section</div>
+    </div>
+    <nav class="side__list" id="list" aria-label="Discussions"></nav>
+    <div class="side__foot">
+      <div>
+        <button class="btn" id="account" data-tip="Votre compte"><img class="ava" src="assets/me.png" alt=""></button>
+        <button class="btn" data-off data-tip="Applications" data-ic="Bento" data-size="24"></button>
+      </div>
+      <button class="btn" data-off data-tip="Aide" data-ic="QuestionMark" data-size="24"></button>
+    </div>
+  </aside>
+
+  <main class="chat" id="chat">
+    <section class="chat__main">
+      <header class="chat__head" id="head"></header>
+      <div class="chat__scroll" id="msgs"></div>
+      <div class="composer" id="composer">
+        <div class="bannerbox" id="bannerbox" inert><div><div class="banner" id="banner"></div></div></div>
+        <div class="field">
+          <textarea id="input" rows="1" placeholder="Votre message"></textarea>
+          <button class="btn btn--s" data-off data-ic="Emoji"></button>
+          <button class="btn btn--s" data-off data-ic="AttachFile"></button>
+          <button class="btn btn--s btn--brand" id="send" data-ic="ArrowUp" aria-label="Envoyer"></button>
+        </div>
+      </div>
+    </section>
+    <div class="panelcol" id="panelcol"><aside class="panel" id="panel" inert></aside></div>
+  </main>
+</div>
+
+<div id="layer"></div>
+<div id="fx" aria-hidden="true"></div>
+<div class="notifs" id="notifs"></div>
+
+<!-- Pilotage du test : ne fait pas partie du design -->
+<details class="sim" id="sim">
+  <summary>Simuler</summary>
+  <label>Dans <select id="simChat"></select></label>
+  <div class="sim__grid">
+    <button data-sim="msg">Message</button>
+    <button data-sim="mention">Mention</button>
+    <button data-sim="reply">Réponse dans un fil</button>
+    <button data-sim="replyMention">Mention dans un fil</button>
+  </div>
+  <p id="simLog">Choisissez une discussion puis un événement.</p>
+  <label>Animations <select id="speed">
+    <option value="1">Normales</option><option value="4">Ralenties ×4</option><option value="0">Aucune</option>
+  </select></label>
+  <button class="sim__reset" id="reset">Réinitialiser le proto</button>
+</details>
+
+<script src="assets/icons.js"></script>
+<script src="data.js"></script>
+<script src="motion.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
