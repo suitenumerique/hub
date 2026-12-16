@@ -16,7 +16,7 @@ from lasuite.drf.models.choices import (
 )
 from timezone_field import TimeZoneField
 
-from core.validators import sub_validator
+from core.validators import GraphemeMaxLengthValidator, sub_validator
 
 logger = getLogger(__name__)
 
@@ -171,40 +171,35 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         return self.email or self.admin_email or str(self.id)
 
 
-class GroupVisibilityChoices(models.TextChoices):
-    """Define the possible visibility levels for a group."""
-
-    PRIVATE = "private", _("Private")  # Only members can see the group
-    PUBLIC = "public", _("Public")  # Anyone can see the group
-
-
 class Group(BaseModel):
     """A group of users"""
 
     name = models.CharField(max_length=255)
+    emoji = models.CharField(
+        blank=True, default="", validators=[GraphemeMaxLengthValidator(1)]
+    )
+
+    members = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        through="GroupUserAccess",
+        through_fields=("group", "user"),
+    )
+
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="created_by",
+        on_delete=models.RESTRICT,  # For traceability and accountability
+        related_name="+",
     )
-    visibility = models.CharField(
-        max_length=32,
-        choices=GroupVisibilityChoices.choices,
-        default=GroupVisibilityChoices.PRIVATE,
-    )
-    emoji = models.CharField(max_length=16, default="🌲")
 
     def __str__(self):
-        return self.name
+        return f"{self.pk} - {self.name}"
 
 
-class GroupAccess(BaseModel):
+class GroupUserAccess(BaseModel):
     """Access control for a group"""
 
     group = models.ForeignKey(
-        Group, on_delete=models.CASCADE, related_name="group_accesses"
+        Group, on_delete=models.CASCADE, related_name="user_accesses"
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -216,7 +211,9 @@ class GroupAccess(BaseModel):
     )
 
     class Meta:
-        unique_together = ("group", "user")
+        constraints = [
+            models.UniqueConstraint("group", "user", name="unique_user_per_group"),
+        ]
 
     def __str__(self):
         return f"{self.user.pk} - {self.role} access to {self.group.pk}"
