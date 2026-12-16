@@ -17,6 +17,12 @@ export const KEYCLOAK_REALM = "hub";
 export const MAS_CONTAINER = process.env.MAS_CONTAINER ?? "hub-mas-1";
 export const MAS_CONFIG = "/config/config.yaml";
 
+/** Client the Hub points to, to set up or verify a device (`externalClient`). */
+export const EXTERNAL_CLIENT = {
+  label: "Element local",
+  url: process.env.ELEMENT_URL ?? "http://localhost:9807",
+};
+
 /** Chat account of the `local` environment (`MATRIX_LOCAL_ACCOUNT_ID`). */
 export const CHAT_ACCOUNT_ID = "matrix-local";
 

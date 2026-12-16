@@ -10,6 +10,23 @@ and this project adheres to
 
 - ✨(frontend) Tell PostHog what stopped the chat: the check of the device
   that failed, or the store that failed and how. #153
+- ✨(frontend) Say what the first chat connection is doing on the loading
+  screen: checking the account, preparing the workspace, retrieving the chats.
+  It also links to support, the feedback form for now. Later openings keep the
+  plain loading screen.
+- ✨(frontend) Offer to try again or to contact support when the chat still
+  connects after two minutes. It opens as soon as the connection succeeds.
+- ✨(frontend) Ask to unlock the messages on a device that is not verified, on
+  the home page and, when another device can verify it, in place of the
+  encrypted chats: by comparing emojis with one's phone, or with Tchap opened
+  in another tab, the Hub tab then being called "🔐 To confirm". The same card
+  compares the emojis, waits for the other device, then follows the keys and
+  the history, until the account is ready. The rest stays usable, unencrypted
+  chats included.
+- ✨(frontend) Open the Hub on a welcome page, to choose a chat, instead of the
+  "New chat" page, still shown to someone without any chat.
+- 🌐(frontend) Name the emojis compared to verify a device in the interface
+  language, with the names of the Matrix specification.
 
 ### Changed
 

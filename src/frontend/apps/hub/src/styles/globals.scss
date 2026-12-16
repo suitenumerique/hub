@@ -20,11 +20,13 @@
 @use "./../features/chat/components/EmojiShortcodeAutocomplete.scss";
 @use "./../features/chat/components/ChatComposer.scss";
 @use "./../features/chat/components/ChatSecurity.scss";
+@use "./../features/chat/components/unlock/MessageUnlock.scss";
 @use "./../features/settings/components/Settings.scss";
 @use "./../features/ui/components/user-profile/UserProfile.scss";
 @use "./../features/chat/components/ChatConversation.scss";
 @use "./../features/chat/components/ChatConversationSkeleton.scss";
 @use "./../features/chat/components/ChatVirtualList.scss";
+@use "./../features/chat/components/ChatHome.scss";
 @use "./../features/chat/components/ChatView.scss";
 @use "./../features/chat/components/NewChatView.scss";
 @use "./../features/chat/components/ChatInvitation.scss";
