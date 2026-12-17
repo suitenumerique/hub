@@ -45,9 +45,9 @@ class MatrixService:
     """Service class for interacting with a Matrix homeserver."""
 
     @classmethod
-    def from_homeserver_hrid(cls, backend_hrid: str, hrid: str) -> Self:
+    def from_homeserver_hrid(cls, hrid: str, *, backend_hrid: str | None = None) -> Self:
         """Create a MatrixService instance from a homeserver HRID."""
-        matrix_homeservers_by_backend = {
+        matrix_backends = {
             backend.hrid: {
                 homeserver.hrid: homeserver for homeserver in backend.matrix_homeservers
             }
@@ -55,15 +55,21 @@ class MatrixService:
             if backend.kind is MessagingBackendKind.MATRIX
         }
 
-        try:
-            matrix_homeservers = matrix_homeservers_by_backend[backend_hrid]
-        except KeyError:
-            raise ValueError(
-                f"Matrix messaging backend {backend_hrid!r} doesn't exists"
-            ) from None
+        if backend_hrid is None and len(matrix_backends) >= 2:
+            raise RuntimeError("Ambiguous Matrix messaging backend")
+
+        if backend_hrid is None and len(matrix_backends) == 1:
+            homeservers = list(matrix_backends.values())[0]
+        else:
+            try:
+                homeservers = matrix_backends[backend_hrid]
+            except KeyError:
+                raise ValueError(
+                    f"Matrix messaging backend {backend_hrid!r} doesn't exists"
+                ) from None
 
         try:
-            homeserver_config = matrix_homeservers[hrid]
+            homeserver_config = homeservers[hrid]
         except KeyError:
             raise ValueError(
                 f"Matrix homeserver {hrid!r} for backend {backend_hrid!r} doesn't exists"
@@ -72,8 +78,7 @@ class MatrixService:
         return cls(homeserver_config)
 
     def __init__(self, homeserver_config: MatrixHomeserverConfig):
-        self.homeserver_hrid = homeserver_config.hrid
-        self.homeserver_config = homeserver_config
+        self.config = homeserver_config
         self.client = MatrixClient(homeserver_config)
 
     def _get_user_matrix_identifier(
@@ -82,7 +87,7 @@ class MatrixService:
         """Update or create a MatrixUser entry for the given Hub user."""
         try:
             mx_user = MatrixUser.objects.get(
-                user=user, homeserver_hrid=self.homeserver_hrid
+                user=user, homeserver_hrid=self.config.hrid
             )
         except MatrixUser.DoesNotExist:
             mx_user = None
@@ -94,7 +99,7 @@ class MatrixService:
 
             mx_user, _updated = MatrixUser.objects.update_or_create(
                 user=user,
-                homeserver_hrid=self.homeserver_hrid,
+                homeserver_hrid=self.config.hrid,
                 defaults={
                     "matrix_identifier": user_matrix_identifier,
                 },
@@ -103,7 +108,7 @@ class MatrixService:
             logger.info(
                 "user=%s, homeserver=%s, mx_user=%s, matrix_identifier=%s, action=matrix-updated-matrix-id",
                 user.pk,
-                self.homeserver_hrid,
+                self.config.hrid,
                 mx_user.pk,
                 user_matrix_identifier,
             )
@@ -113,12 +118,12 @@ class MatrixService:
     def get_or_create_control_room(self) -> Tuple[str, bool]:
         """Ensure the control room exists and return its room ID."""
         control_room_alias_id = self.client.resolve_room_alias(
-            self.homeserver_config.control_room_alias,
+            self.config.control_room_alias,
         )
 
         if control_room_alias_id is None:
             creation_data = self.client.create_room(
-                room_alias_name=self.homeserver_config.control_room_alias_localpart,
+                room_alias_name=self.config.control_room_alias_localpart,
                 is_direct=False,
                 creation_content={
                     "m.federate": False,
@@ -150,7 +155,6 @@ class MatrixService:
         user_access_token: str,
         name: str,
         invitees: Optional[list[str]] = None,
-        allow_external_guests: bool = False,
         is_encrypted: bool = False,
         emoji: Optional[str] = None,
     ) -> Group:
@@ -170,24 +174,14 @@ class MatrixService:
             user_access_token: The access token of the Hub user for Matrix authentication.
             name: The name of the room to be created.
             invitees: A list of Matrix IDs to invite to the room.
-            allow_external_guests: Whether to allow external guests in the room.
         """
         user_matrix_identifier = self._get_user_matrix_identifier(
             user, user_access_token
         )
 
-        if (
-            not allow_external_guests
-            and invitees
-            and not _check_invitees_same_homeserver(user_matrix_identifier, invitees)
-        ):
-            raise MatrixServiceError(
-                "External guests are not allowed in this room."
-            )  # XXX Use a custom exception class for better error handling
 
         # Create room
         initial_state = self._group_initial_state(
-            allow_external_guests=allow_external_guests,
             emoji=emoji,
             is_encrypted=is_encrypted,
         )
@@ -204,7 +198,7 @@ class MatrixService:
             power_level_content_override={
                 "users": {
                     user_matrix_identifier: 100,
-                    self.homeserver_config.bot_mxid: 110,
+                    self.config.bot_mxid: 110,
                 },
                 "users_default": 0,
                 "events_default": 0,
@@ -230,9 +224,9 @@ class MatrixService:
         # Make the bot join the room
         self.client.join(
             room_id,
-            user_mxid=self.homeserver_config.bot_mxid,
-            user_access_token=self.homeserver_config.access_token,
-            via=[self.homeserver_config.server_name],
+            user_mxid=self.config.bot_mxid,
+            user_access_token=self.config.access_token,
+            via=[self.config.server_name],
         )
 
         # Store the group & room in the database
@@ -243,8 +237,8 @@ class MatrixService:
         )
         MatrixRoom.objects.create(
             group=group,
-            room_id=room_id,
-            homeserver_hrid=self.homeserver_hrid,
+            matrix_identifier=room_id,
+            homeserver_hrid=self.config.hrid,
             state=MatrixRoomState.ACTIVE,
         )
 
@@ -254,27 +248,25 @@ class MatrixService:
             role=RoleChoices.ADMIN,
         )
 
-        # Other objects (invitees) will be added by /sync when they accept invitation on
-        # Matrix side.
+        # Other objects (invitees) will be added by /sync when they accept invitation.
         return group
 
     def _group_initial_state(
         self,
         *,
-        allow_external_guests: bool,
         emoji: Optional[str],
         is_encrypted: bool,
     ) -> list[dict]:
         """Build the initial room state for a Hub group room."""
         control_room_id = self.client.resolve_room_alias(
-            self.homeserver_config.control_room_alias
+            self.config.control_room_alias
         )
         if not control_room_id:
             # control room is missing, need to run the dedicated management command to create it
             raise MatrixServiceError(
                 "Control room alias %s is not set for this homeserver: %s.",
-                self.homeserver_config.control_room_alias,
-                self.homeserver_hrid,
+                self.config.control_room_alias,
+                self.config.hrid,
             )
 
         initial_state = [
@@ -282,7 +274,6 @@ class MatrixService:
                 "type": "fr.gouv.lasuite.hub.group.metadata",
                 "state_key": "",
                 "content": {
-                    "allow_external_guests": allow_external_guests,
                     "emoji": emoji,
                 },
             },
@@ -330,144 +321,6 @@ class MatrixService:
         """Return the content of one empty-key state event from a room state list."""
         return self._state_event(state, event_type).get("content", {})
 
-    @transaction.atomic
-    def promote_conversation(  # noqa: PLR0913
-        self,
-        *,
-        user: settings.AUTH_USER_MODEL,
-        account_id: str,
-        access_token: str,
-        source_room_id: str,
-        name: str,
-        allow_external_guests: bool,
-        emoji: Optional[str] = None,
-    ):
-        """Replace a multi-party conversation with a minimal Hub group successor.
-
-        The source room must already exist on Matrix and belong to the requesting
-        user. The requester needs enough power to send a tombstone in it. A new
-        successor room is created from the requester, the other human members are
-        invited, the predecessor is registered and then frozen when possible.
-        """
-        user_matrix_identifier = self._get_user_matrix_identifier(user, access_token)
-
-        if MatrixRoom.objects.filter(room_id=source_room_id).exists():
-            raise MatrixServiceError("This room is already registered as a Hub group.")
-
-        state = self.client.room_state(source_room_id, access_token)
-        joined = self.client.joined_members(source_room_id, access_token)
-
-        if user_matrix_identifier not in joined:
-            raise MatrixServiceError("Requester is not joined to the source room.")
-
-        bot_mxid = self.homeserver_config.bot_mxid
-        human_members = [mxid for mxid in joined if mxid != bot_mxid]
-        if len(human_members) < 3:
-            raise MatrixServiceError(
-                "A direct conversation cannot be transformed into a group."
-            )
-
-        if not allow_external_guests and not _check_invitees_same_homeserver(
-            user_matrix_identifier, human_members
-        ):
-            raise MatrixServiceError("External guests are not allowed in this room.")
-
-        power_levels = self._state_by_type(state, "m.room.power_levels")
-        actor_level = power_levels.get("users", {}).get(
-            user_matrix_identifier, power_levels.get("users_default", 0)
-        )
-        tombstone_level = power_levels.get("events", {}).get(
-            "m.room.tombstone", power_levels.get("state_default", 50)
-        )
-        if actor_level < tombstone_level:
-            raise MatrixServiceError("Requester cannot replace this conversation.")
-
-        group = Group.objects.create(  # XXX: manage privacy
-            created_by=user,
-            name=name,
-            emoji=emoji,
-        )
-        MatrixRoom.objects.create(
-            group=group,
-            room_id=source_room_id,
-            homeserver_hrid=self.homeserver_hrid,
-            state=MatrixRoomState.PREDECESSOR,
-        )
-        GroupUserAccess.objects.create(
-            group=group,
-            user=user,
-            role=RoleChoices.ADMIN,
-        )
-
-        initial_state = self._group_initial_state(
-            allow_external_guests=allow_external_guests,
-            emoji=emoji,
-            is_encrypted=bool(self._state_by_type(state, "m.room.encryption")),
-        )
-
-        other_members = [
-            mxid for mxid in human_members if mxid != user_matrix_identifier
-        ]
-
-        successor_id = self.client.create_room(
-            room_name=name,
-            is_direct=False,
-            creation_content={
-                "m.federate": True,
-                "type": "fr.gouv.lasuite.hub.group",
-                "predecessor": {"room_id": source_room_id},
-            },
-            initial_state=initial_state,
-            invite=other_members,
-            power_level_content_override={
-                "users": {
-                    user_matrix_identifier: 100,
-                    self.homeserver_config.bot_mxid: 110,
-                },
-                "users_default": 0,
-                "events_default": 0,
-                "state_default": 100,
-                "invite": 50,
-                "kick": 50,
-                "ban": 50,
-                "redact": 50,
-                "events": {
-                    "m.room.name": 50,
-                    "fr.gouv.lasuite.hub.group.metadata": 50,
-                    "m.room.tombstone": 75,
-                },
-            },
-            preset="private_chat",
-            topic=None,
-            auth_user=user_matrix_identifier,
-            auth_access_token=access_token,
-        )["room_id"]
-
-        self.client.join(
-            successor_id,
-            user_mxid=self.homeserver_config.bot_mxid,
-            user_access_token=self.homeserver_config.access_token,
-            via=[self.homeserver_config.server_name],
-        )
-
-        MatrixRoom.objects.create(
-            group=group,
-            room_id=successor_id,
-            homeserver_hrid=self.homeserver_hrid,
-            state=MatrixRoomState.ACTIVE,
-        )
-
-        self.client.send_state(
-            source_room_id,
-            "m.room.tombstone",
-            {
-                "body": "This conversation has been replaced by a Hub group",
-                "replacement_room": successor_id,
-            },
-            user_access_token=access_token,
-        )
-
-        return group
 
     @transaction.atomic
     def sync(self, since: Optional[str] = None):
@@ -487,7 +340,7 @@ class MatrixService:
             # Lock the row for this homeserver to prevent race conditions in concurrent syncs
             # (which should not happen in a single worker, but just in case)
             sync_state = MatrixSyncState.objects.select_for_update().get(
-                homeserver_hrid=self.homeserver_hrid
+                homeserver_hrid=self.config.hrid
             )
         except MatrixSyncState.DoesNotExist:
             sync_state = None
@@ -499,7 +352,7 @@ class MatrixService:
 
         logger.info(
             "homeserver=%s, last_sync_token=%s, next_sync_token=%s, action=matrix-sync",
-            self.homeserver_hrid,
+            self.config.hrid,
             since,
             sync_data,
         )
@@ -511,7 +364,7 @@ class MatrixService:
 
         # Update last sync token in the database
         if sync_state is None:
-            sync_state = MatrixSyncState(homeserver_hrid=self.homeserver_hrid)
+            sync_state = MatrixSyncState(homeserver_hrid=self.config.hrid)
         sync_state.last_sync_token = sync_data["next_batch"]
         sync_state.save()
 
@@ -521,4 +374,4 @@ class ProvisioningService(MatrixService):
 
     def provision_hub_bot_user(self) -> Tuple[str, bool]:
         """Provision a Matrix account for the Hub bot user and return their Matrix ID."""
-        return self.client.create_account(self.homeserver_config.bot_localpart)
+        return self.client.create_account(self.config.bot_localpart)

@@ -9,4 +9,4 @@ from .api.viewsets import GroupViewSet
 router = DefaultRouter()
 router.register("groups", GroupViewSet, basename="groups")
 
-urlpatterns = [path("<str:backend_hrid>/", include(router.urls))]
+urlpatterns = [path("", include(router.urls))]

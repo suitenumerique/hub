@@ -1,32 +1,23 @@
 """API contracts for Hub groups."""
-
 from rest_framework import serializers
 
 from core.models import Group
+from core.validators import GraphemeMaxLengthValidator
 
 from messaging_backends.matrix.models import MatrixRoom, MatrixRoomState
 
 
-class GroupCreateSerializer(serializers.Serializer):
+class GroupCreateSerializer(serializers.ModelSerializer):
     """Group creation details."""
 
-    matrix_account_id = serializers.CharField(max_length=128)
-    matrix_access_token = serializers.CharField(write_only=True, trim_whitespace=False)
     name = serializers.CharField(max_length=255)
+    emoji = serializers.CharField(required=False, default="", validators=[GraphemeMaxLengthValidator(1)])
+
+    matrix_access_token = serializers.CharField(write_only=True, trim_whitespace=False)
+
     invitees = serializers.ListField(
+        # TODO: MatrixIdentifierField() if we keep the MXID other it will be a User's PK
         child=serializers.RegexField(r"^@[^:]+:.+$"), required=False, default=list
-    )
-    emoji = serializers.CharField(max_length=16, required=False, default="🌲")
-    allow_external_guests = serializers.BooleanField(required=False, default=False)
-    is_encrypted = serializers.BooleanField(required=False, default=False)
-
-
-class GroupPromotionSerializer(GroupCreateSerializer):
-    """Creation details plus the multi-party predecessor room."""
-
-    source_room_id = serializers.CharField(max_length=255)
-    invitees = serializers.ListField(
-        child=serializers.CharField(), required=False, default=list, write_only=True
     )
 
 
@@ -35,7 +26,7 @@ class GroupRoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MatrixRoom
-        fields = ("room_id", "state")
+        fields = ("matrix_identifier", "state")
 
 
 class GroupSerializer(serializers.ModelSerializer):
@@ -47,7 +38,6 @@ class GroupSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "name",
-            "visibility",
             "emoji",
             "matrix",
             "rooms",
@@ -62,7 +52,7 @@ class GroupSerializer(serializers.ModelSerializer):
             return None
 
         return {
-            "room_id": room.room_id,
+            "room_id": room.matrix_identifier,
             "account_id": room.homeserver_hrid,
             # "via": [homeserver.server_name],
             "via": ["localhost"],  # XXX

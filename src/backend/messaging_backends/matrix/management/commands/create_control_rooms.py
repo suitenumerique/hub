@@ -76,16 +76,15 @@ class Command(BaseCommand):
             )
             room_id, created = service.get_or_create_control_room()
 
-            if not created:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Control room {room_id} ({homeserver_config.control_room_alias}) already exists for homeserver {homeserver_config.hrid}."
-                    )
-                )
-                continue
-            else:
+            if created:
                 self.stdout.write(
                     self.style.SUCCESS(
                         f"Control room {room_id} ({homeserver_config.control_room_alias}) created for homeserver {homeserver_config.hrid}."
+                    )
+                )
+            else:
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"Control room {room_id} ({homeserver_config.control_room_alias}) already exists for homeserver {homeserver_config.hrid}."
                     )
                 )

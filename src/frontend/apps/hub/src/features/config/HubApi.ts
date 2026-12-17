@@ -72,11 +72,10 @@ export class StandardHubApi implements HubApi {
 
   async getGroups(): Promise<Group[]> {
     console.log("[groups] GET groups/");
-    // const response = await fetchAPI(`groups/`, undefined, {
-    //   redirectOn40x: false,
-    // });
-    // return response.json();
-    return DEMO_GROUPS;
+    const response = await fetchAPI(`groups/`, undefined, {
+      redirectOn40x: false,
+    });
+    return response.json();
   }
 
   async createGroup(payload: CreateGroupPayload): Promise<Group | undefined> {
