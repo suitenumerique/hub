@@ -1,17 +1,25 @@
 import { SYNC_TIMEOUT } from "./utils/env";
-import { expect, test } from "./utils/fixtures";
+import { expect, type Person, test } from "./utils/fixtures";
 import {
   createEncryptedRoom,
   createUnencryptedRoom,
   markRoomRead,
   verifyHubDevice,
+  withSyncGap,
 } from "./utils/flows";
 import { uniqueText } from "./utils/ids";
 import {
   delayRequests,
+  eventRequests,
+  failRequests,
+  holdRequests,
+  loseRequestedEvent,
   SEND_REQUESTS,
+  SYNC_REQUESTS,
   THREAD_LIST_REQUESTS,
+  threadReplyRequests,
 } from "./utils/network";
+import type { ChatPage } from "./utils/pages/chat-page";
 import { watchText, watchTexts } from "./utils/watch";
 
 /** E2E-08: starting a thread, reading it and answering it live. */
@@ -394,5 +402,193 @@ test("opens a long thread on its latest replies, then loads older ones", async (
     await bobChat.threads.timeline.expectMessage(`${reply} [1]`);
     await Promise.all(pages);
     expect(reachedRoot).toBe(true);
+  });
+});
+
+/** Sends `count` replies numbered `prefix [1]`… to a thread, in order. */
+const sendThreadReplies = async (
+  person: Person,
+  roomId: string,
+  rootId: string,
+  prefix: string,
+  count: number,
+): Promise<void> => {
+  for (let index = 1; index <= count; index++) {
+    await person.api.sendText(roomId, `${prefix} [${index}]`, {
+      threadRootId: rootId,
+    });
+  }
+};
+
+/** Bob's conversation with Alice, with a thread of `count` replies. */
+const openLongThreadConversation = async (
+  people: { create: (name: string) => Promise<Person> },
+  hub: { open: (person: Person) => Promise<ChatPage> },
+  count: number,
+) => {
+  const alice = await people.create("Alice");
+  const bob = await people.create("Bob");
+  const roomId = await createUnencryptedRoom(alice, [bob]);
+  const root = uniqueText("Long thread");
+  const rootId = await alice.api.sendText(roomId, root);
+  const reply = uniqueText("Reply");
+  await sendThreadReplies(alice, roomId, rootId, reply, count);
+  const bobChat = await hub.open(bob);
+  await bobChat.openConversation(alice.displayName);
+  await expect(bobChat.timeline.threadButton(root)).toBeVisible({
+    timeout: SYNC_TIMEOUT,
+  });
+  return { alice, roomId, root, rootId, reply, bobChat };
+};
+
+/**
+ * #198: after a sync with a gap, the SDK links the thread's new timeline to
+ * the one holding the replies loaded before, and Element's thread view
+ * follows that link.
+ */
+test("loads every reply of a thread after a sync with a gap", async ({
+  people,
+  hub,
+}) => {
+  const { alice, roomId, root, rootId, reply, bobChat } =
+    await openLongThreadConversation(people, hub, 30);
+
+  await test.step("Bob reads the thread up to its first reply", async () => {
+    await bobChat.timeline.threadButton(root).click();
+    await bobChat.threads.expectOpen();
+    await bobChat.threads.timeline.expectMessageAbove(`${reply} [1]`);
+    await bobChat.threads.close();
+  });
+
+  const late = uniqueText("Late reply");
+  await withSyncGap(bobChat, roomId, {
+    wake: () => alice.api.sendText(roomId, uniqueText("Before the gap")),
+    write: () => sendThreadReplies(alice, roomId, rootId, late, 25),
+  });
+
+  await test.step("the thread still loads up to its root", async () => {
+    await bobChat.timeline.threadButton(root).click();
+    await bobChat.threads.expectOpen();
+    await bobChat.threads.timeline.expectMessage(`${late} [25]`);
+    await bobChat.threads.timeline.expectMessageAbove(`${reply} [1]`);
+    await bobChat.threads.timeline.expectMessage(root);
+  });
+});
+
+/**
+ * #198: when the SDK's first load of a thread fails, it never tries again
+ * and keeps only the replies synced since.
+ */
+test("loads every reply of a thread whose first load failed", async ({
+  people,
+  hub,
+}) => {
+  const { alice, roomId, root, rootId, reply, bobChat } =
+    await openLongThreadConversation(people, hub, 40);
+  const late = uniqueText("Late reply");
+
+  await test.step("the first load fails after a reload", async () => {
+    const replies = await failRequests(
+      bobChat.page,
+      threadReplyRequests(rootId),
+    );
+    await bobChat.reload();
+    // The SDK logs the failure, which opens the dev overlay above the page.
+    await bobChat.page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
+    await replies.failed;
+    const synced = bobChat.page.waitForResponse(
+      async (response) =>
+        SYNC_REQUESTS.test(response.url()) &&
+        (await response.text().catch(() => "")).includes(`${late} [3]`),
+    );
+    await sendThreadReplies(alice, roomId, rootId, late, 3);
+    await synced;
+    await replies.stop();
+  });
+
+  await test.step("the thread still loads up to its root", async () => {
+    await bobChat.timeline.threadButton(root).click();
+    await bobChat.threads.expectOpen();
+    await bobChat.threads.timeline.expectMessage(`${late} [3]`);
+    await bobChat.threads.timeline.expectMessageAbove(`${reply} [1]`);
+    await bobChat.threads.timeline.expectMessage(root);
+  });
+});
+
+/** Tchap purges old messages: a thread can outlive its root. */
+test("shows the replies received in a thread whose root is lost", async ({
+  people,
+  hub,
+}) => {
+  const { alice, roomId, root, rootId, bobChat } =
+    await openLongThreadConversation(people, hub, 5);
+  const late = uniqueText("Late reply");
+
+  await test.step("replies come once the homeserver lost the root", async () => {
+    await loseRequestedEvent(bobChat.page, eventRequests(rootId));
+    const replies = await loseRequestedEvent(
+      bobChat.page,
+      threadReplyRequests(rootId),
+    );
+    await bobChat.reload();
+    // The SDK logs the failure, which opens the dev overlay above the page.
+    await bobChat.page.addStyleTag({
+      content: "nextjs-portal { display: none !important; }",
+    });
+    await replies.asked;
+    const synced = bobChat.page.waitForResponse(
+      async (response) =>
+        SYNC_REQUESTS.test(response.url()) &&
+        (await response.text().catch(() => "")).includes(`${late} [3]`),
+    );
+    await sendThreadReplies(alice, roomId, rootId, late, 3);
+    await synced;
+  });
+
+  await test.step("the thread shows them", async () => {
+    await bobChat.timeline.threadButton(root).click();
+    await bobChat.threads.expectOpen();
+    await bobChat.threads.timeline.expectMessage(`${late} [1]`);
+    await bobChat.threads.timeline.expectMessage(`${late} [3]`);
+  });
+});
+
+/**
+ * #198: when the SDK's first load of a thread outlasts the thread view's
+ * wait, the view loads the replies itself, then reloads once the SDK has.
+ */
+test("loads every reply of a thread whose first load is slow", async ({
+  people,
+  hub,
+}) => {
+  const { root, rootId, reply, bobChat } = await openLongThreadConversation(
+    people,
+    hub,
+    40,
+  );
+  // The SDK's first load of a thread starts by fetching its root.
+  const rootFetch = await holdRequests(bobChat.page, eventRequests(rootId));
+  await bobChat.reload();
+  await rootFetch.held;
+
+  await test.step("the thread opens on its latest replies", async () => {
+    await bobChat.timeline.threadButton(root).click();
+    await bobChat.threads.expectOpen();
+    await bobChat.threads.timeline.expectMessage(`${reply} [40]`);
+  });
+
+  await test.step("the thread loads up to its root once the SDK has", async () => {
+    // The SDK pages without a limit, the thread view with one.
+    const sdkLoad = bobChat.page.waitForResponse(
+      (response) =>
+        threadReplyRequests(rootId).test(response.url()) &&
+        !new URL(response.url()).searchParams.has("limit"),
+    );
+    await rootFetch.release();
+    await sdkLoad;
+    await bobChat.threads.timeline.expectMessageAbove(`${reply} [1]`);
+    await bobChat.threads.timeline.expectMessage(root);
   });
 });

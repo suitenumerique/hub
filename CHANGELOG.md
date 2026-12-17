@@ -45,6 +45,9 @@ and this project adheres to
   encryption. #153
 - 🐛(frontend) Say that the browser deleted the keys of the device when it
   did, instead of claiming that no stored data was deleted. #153
+- 🐛(frontend) Load every reply of a long thread, as Element does. After the
+  computer slept, or when the first load of the thread failed or was slow, its
+  older replies could no longer be reached. #198
 
 ### Security
 

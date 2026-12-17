@@ -14,6 +14,7 @@
  */
 import {
   Direction,
+  type EventTimeline,
   EventType,
   MAIN_ROOM_TIMELINE,
   type MatrixClient,
@@ -227,9 +228,86 @@ export const isThreadReplyMessage = (event: MatrixEvent): boolean =>
   !event.isThreadRoot &&
   isDirectThreadReply(event, event.threadRootId!);
 
+/**
+ * A thread's timelines, oldest first, up to `live`. After a sync with a gap the
+ * SDK starts a new live timeline; paging it back links it to the timeline that
+ * holds the replies loaded before, and drops its token. Element's
+ * `TimelineWindow` reads on across that link, and so does the Hub.
+ */
+export const linkedTimelines = (live: EventTimeline): EventTimeline[] => {
+  const timelines = [live];
+  for (
+    let older = live.getNeighbouringTimeline(Direction.Backward);
+    older && !timelines.includes(older);
+    older = older.getNeighbouringTimeline(Direction.Backward)
+  ) {
+    timelines.unshift(older);
+  }
+  return timelines;
+};
+
+/**
+ * Whether the timelines linked to `live` reach back to the thread's root. The
+ * SDK puts the root at the start once paging back finds no older reply. A
+ * missing token tells less: it is also missing before the SDK's first load of
+ * the thread, after that load failed (never retried), and once a timeline is
+ * linked to an older one.
+ */
+export const reachesThreadRoot = (
+  live: EventTimeline,
+  rootId: string,
+): boolean =>
+  linkedTimelines(live)[0]
+    .getEvents()
+    .some((event) => event.getId() === rootId);
+
+/** Every event the thread has loaded, across its linked timelines. */
+export const threadTimelineEvents = (thread: Thread): MatrixEvent[] =>
+  linkedTimelines(thread.liveTimeline).flatMap((timeline) =>
+    timeline.getEvents(),
+  );
+
+/** The oldest timeline the thread has loaded: older replies page into it. */
+export const oldestThreadTimeline = (thread: Thread): EventTimeline =>
+  linkedTimelines(thread.liveTimeline)[0];
+
+const threadsWithLostRoot = new WeakSet<Thread>();
+
+/**
+ * Records that the homeserver no longer holds the thread's root, such as after
+ * a purge of old messages. It then answers 404 for the replies too: those
+ * already received are all there is to show.
+ */
+export const markThreadRootLost = (thread: Thread): void => {
+  threadsWithLostRoot.add(thread);
+};
+
+/**
+ * Older replies can still load: the thread's timelines do not reach back to
+ * its root, and the oldest one can page. Without a token only the live one
+ * can: the server then starts from the latest reply, which the SDK holds
+ * there, and puts the older ones before it. An older timeline would try to
+ * link to the newer ones it already follows. Element stops there too.
+ */
+export const hasOlderThreadReplies = (thread: Thread): boolean => {
+  if (
+    threadsWithLostRoot.has(thread) ||
+    reachesThreadRoot(thread.liveTimeline, thread.id)
+  ) {
+    return false;
+  }
+  const oldest = oldestThreadTimeline(thread);
+  return (
+    oldest === thread.liveTimeline ||
+    oldest.getPaginationToken(Direction.Backward) !== null
+  );
+};
+
 /** Direct `m.thread` text replies, excluding roots, edits and annotations. */
 const threadReplyEvents = (thread: Thread): MatrixEvent[] =>
-  thread.events.filter((event) => isDirectThreadReply(event, thread.id));
+  threadTimelineEvents(thread).filter((event) =>
+    isDirectThreadReply(event, thread.id),
+  );
 
 type ThreadReplyCounter = {
   count: number;
@@ -277,13 +355,14 @@ const threadReplySnapshot = (thread: Thread): number =>
   Math.max(sdkReplyCount(thread), threadReplyEvents(thread).length);
 
 /**
- * A loaded thread whose timeline starts at its root holds every reply, so
+ * A loaded thread whose timelines reach back to its root holds every reply, so
  * they are counted exactly, deleted ones excluded. That count can go down: a
  * root restored from the sync cache after a reload may still count a reply
  * deleted since.
  */
 const exactThreadReplyCount = (thread: Thread): number | undefined =>
-  thread.initialEventsFetched && thread.events[0]?.getId() === thread.id
+  thread.initialEventsFetched &&
+  reachesThreadRoot(thread.liveTimeline, thread.id)
     ? threadReplyEvents(thread).length
     : undefined;
 
@@ -416,7 +495,7 @@ export const isFollowedThread = (
 ): boolean =>
   Boolean(selfUserId) &&
   (isThreadOfUser(room, thread, selfUserId!) ||
-    thread.events.some(
+    threadTimelineEvents(thread).some(
       (event) =>
         event.getSender() === selfUserId &&
         isDirectThreadReply(event, thread.id),
@@ -485,7 +564,7 @@ const hasUnseenThreadReply = (
   selfUserId: string | undefined,
   seenUntil: number | null,
 ): boolean => {
-  const reply = thread.events.findLast(
+  const reply = threadTimelineEvents(thread).findLast(
     (event) =>
       event.getSender() !== selfUserId && isDirectThreadReply(event, thread.id),
   );
@@ -1183,10 +1262,6 @@ export const threadToChatThreadDetail = (
     hasOlderReplies: hasOlderThreadReplies(thread),
   };
 };
-
-/** The thread's loaded replies do not reach back to its root yet. */
-export const hasOlderThreadReplies = (thread: Thread): boolean =>
-  Boolean(thread.liveTimeline.getPaginationToken(Direction.Backward));
 
 /**
  * One `ChatMessageAuthor` per distinct *other* sender across the given events.
