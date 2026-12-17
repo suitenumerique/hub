@@ -17,6 +17,18 @@ export const SYNC_REQUESTS = /\/_matrix\/client\/v3\/sync\b/;
 /** Pages of a room's thread list (`/rooms/{roomId}/threads`). */
 export const THREAD_LIST_REQUESTS = /\/_matrix\/client\/[^?]+\/threads\?/;
 
+/** Matches a text as it is, special characters included. */
+const literally = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Pages of a thread's replies (`/rooms/{roomId}/relations/{rootId}?…`). */
+export const threadReplyRequests = (rootId: string): RegExp =>
+  new RegExp(`/relations/${literally(encodeURIComponent(rootId))}\\?`);
+
+/** Fetches of one event (`/rooms/{roomId}/event/{eventId}`). */
+export const eventRequests = (eventId: string): RegExp =>
+  new RegExp(`/rooms/[^/]+/event/${literally(encodeURIComponent(eventId))}`);
+
 /** Settles once `markHeld` is called, for "a request is being held" signals. */
 const heldSignal = () => {
   let markHeld: () => void = () => {};
@@ -49,6 +61,45 @@ export const delayRequests = async (
     await route.continue();
   });
   return { held, stop: () => page.unroute(url) };
+};
+
+export type FailedRequests = {
+  /** Settles once the first matching request has failed. */
+  failed: Promise<void>;
+  /** Stops failing the next requests. */
+  stop: () => Promise<void>;
+};
+
+/** Fails the matching requests of a page, as a dropped connection does. */
+export const failRequests = async (
+  page: Page,
+  url: RegExp,
+): Promise<FailedRequests> => {
+  const { held: failed, markHeld } = heldSignal();
+  await page.route(url, async (route) => {
+    await route.abort();
+    markHeld();
+  });
+  return { failed, stop: () => page.unroute(url) };
+};
+
+/**
+ * Answers the matching requests of a page as a homeserver that no longer holds
+ * the event they ask for, such as after a purge of old messages.
+ */
+export const loseRequestedEvent = async (
+  page: Page,
+  url: RegExp,
+): Promise<{ asked: Promise<void> }> => {
+  const { held: asked, markHeld } = heldSignal();
+  await page.route(url, async (route) => {
+    await route.fulfill({
+      status: 404,
+      json: { errcode: "M_UNKNOWN", error: "Unknown parent event." },
+    });
+    markHeld();
+  });
+  return { asked };
 };
 
 export type HeldRequests = {

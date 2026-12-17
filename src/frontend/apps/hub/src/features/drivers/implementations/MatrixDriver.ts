@@ -162,11 +162,13 @@ import {
   isOwnEcho,
   isThreadFullyRead,
   isThreadReplyMessage,
+  markThreadRootLost,
   isUndecryptedEvent,
   matrixEventToChatMessage,
   messageThreadId,
   needsReactionSnapshot,
   observeThreadReply,
+  oldestThreadTimeline,
   ownReactionEvents,
   reactionSenderFor,
   reactionUpdateEventsForTarget,
@@ -180,6 +182,7 @@ import {
   threadReplyEventKey,
   threadReplyRootId,
   threadToChatThread,
+  threadTimelineEvents,
   threadToChatThreadDetail,
   timelineEventToChatEvent,
 } from "./matrixEventMapping";
@@ -2298,55 +2301,91 @@ export class MatrixDriver extends Driver {
   }
 
   /**
+   * Pages the replies before the thread's oldest loaded ones, unless that
+   * page's token was already asked for (`seenTokens`). Without a token (the
+   * SDK's first load has not run, or failed), the server starts from the
+   * latest reply: the SDK skips the replies it holds and puts the older ones
+   * before them. Returns whether a page was loaded: none is once the
+   * homeserver lost the root, and the replies already received stay shown.
+   */
+  private async pageOlderThreadReplies(
+    mx: MatrixClient,
+    thread: Thread,
+    limit: number,
+    seenTokens: Set<string | null>,
+  ): Promise<boolean> {
+    const timeline = oldestThreadTimeline(thread);
+    const token = timeline.getPaginationToken(EventTimeline.BACKWARDS);
+    if (seenTokens.has(token)) {
+      return false;
+    }
+    seenTokens.add(token);
+    try {
+      await mx.paginateEventTimeline(timeline, { backwards: true, limit });
+    } catch (error) {
+      const isRootLost =
+        error instanceof MatrixError && error.httpStatus === 404;
+      if (!isRootLost || sortedThreadReplyEvents(thread).length === 0) {
+        throw error;
+      }
+      markThreadRootLost(thread);
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * Back-paginates a thread until it holds its latest replies, as Element's
    * thread view opens at the bottom: older replies load while scrolling up.
+   * A failure reaches the thread view and its Retry.
    */
   private async loadLatestThreadReplies(
     mx: MatrixClient,
     thread: Thread,
   ): Promise<void> {
     await this.waitForThreadInit(thread);
-    if (
-      !thread.initialEventsFetched &&
-      sortedThreadReplyEvents(thread).length === 0
+    const seenTokens = new Set<string | null>();
+    while (
+      sortedThreadReplyEvents(thread).length < INITIAL_THREAD_REPLIES &&
+      hasOlderThreadReplies(thread) &&
+      (await this.pageOlderThreadReplies(
+        mx,
+        thread,
+        INITIAL_THREAD_REPLIES,
+        seenTokens,
+      ))
     ) {
-      // The SDK could not load them: ask here, so that a failure reaches the
-      // thread view and its Retry. Without a token, the latest replies come.
-      await mx.paginateEventTimeline(thread.liveTimeline, {
-        backwards: true,
-        limit: INITIAL_THREAD_REPLIES,
-      });
-    }
-    const seenTokens = new Set<string>();
-    while (sortedThreadReplyEvents(thread).length < INITIAL_THREAD_REPLIES) {
-      const token = thread.liveTimeline.getPaginationToken(
-        EventTimeline.BACKWARDS,
-      );
-      if (token === null || seenTokens.has(token)) {
-        return;
-      }
-      seenTokens.add(token);
-      await mx.paginateEventTimeline(thread.liveTimeline, {
-        backwards: true,
-        limit: INITIAL_THREAD_REPLIES,
-      });
+      // Each page adds the replies before the loaded ones.
     }
   }
 
-  /** Loads the page of replies before the loaded ones. */
+  /**
+   * Loads the page of replies before the loaded ones. A page can bring none:
+   * without a token it starts from the latest replies, already loaded.
+   */
   override async loadOlderChatThreadReplies({
     chatId,
     threadId,
   }: GetChatThreadParams): Promise<void> {
     const { mx, room } = this.requireRoom("loadOlderChatThreadReplies", chatId);
-    const timeline = room.getThread(threadId)?.liveTimeline;
-    if (!timeline?.getPaginationToken(EventTimeline.BACKWARDS)) {
+    const thread = room.getThread(threadId);
+    if (!thread) {
       return;
     }
-    await mx.paginateEventTimeline(timeline, {
-      backwards: true,
-      limit: DEFAULT_CHAT_PAGE_SIZE,
-    });
+    const loaded = sortedThreadReplyEvents(thread).length;
+    const seenTokens = new Set<string | null>();
+    while (
+      sortedThreadReplyEvents(thread).length === loaded &&
+      hasOlderThreadReplies(thread) &&
+      (await this.pageOlderThreadReplies(
+        mx,
+        thread,
+        DEFAULT_CHAT_PAGE_SIZE,
+        seenTokens,
+      ))
+    ) {
+      // Pages until one brings older replies, or the root.
+    }
   }
 
   /**
@@ -2572,7 +2611,8 @@ export class MatrixDriver extends Driver {
       event.getSender() !== selfUserId &&
       threadIdForReceipt(event) === thread.id;
     // An uninitialised thread may only know its latest reply.
-    const target = thread.timeline.findLast(isTarget) ?? thread.replyToEvent;
+    const target =
+      threadTimelineEvents(thread).findLast(isTarget) ?? thread.replyToEvent;
     return target && isTarget(target) ? target : null;
   }
 
@@ -4044,9 +4084,22 @@ export class MatrixDriver extends Driver {
     const onTimelineReset = (
       room: Room | undefined,
       timelineSet: EventTimelineSet,
+      resetAllTimelines: boolean,
     ) => {
       if (room && timelineSet === room.getUnfilteredTimelineSet()) {
         resetRoomIds.add(room.roomId);
+      }
+      // The SDK's first load of a thread replaces the replies the thread view
+      // may have loaded meanwhile: reload it, as Element's TimelinePanel
+      // reloads its window. That load starts with a reset too, before the
+      // thread counts as loaded; a reset after a gap reloads the whole room.
+      const thread = timelineSet.thread;
+      if (room && thread?.initialEventsFetched && resetAllTimelines) {
+        emitCurrent({
+          type: "threads:changed",
+          chatId: room.roomId,
+          threadId: thread.id,
+        });
       }
     };
     const reloadResetRooms = () => {

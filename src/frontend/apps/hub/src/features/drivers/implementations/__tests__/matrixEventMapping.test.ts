@@ -1,4 +1,7 @@
 import {
+  Direction,
+  type EventTimeline,
+  EventTimelineSet,
   EventType,
   MatrixEvent,
   type Room,
@@ -7,9 +10,14 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+  hasOlderThreadReplies,
   isFollowedThread,
+  linkedTimelines,
+  markThreadRootLost,
+  reachesThreadRoot,
   receiptThreadIds,
   roomUnread,
+  threadTimelineEvents,
   timelineEventToChatEvent,
 } from "../matrixEventMapping";
 
@@ -394,6 +402,32 @@ describe("receiptThreadIds", () => {
   });
 });
 
+/** A thread's timelines, as the SDK keeps them: real SDK objects. */
+const timelineSet = () =>
+  new EventTimelineSet(undefined, {
+    timelineSupport: true,
+  });
+
+/**
+ * Pages `events`, newest first, back into `timeline`, as the SDK's thread
+ * pagination adds a page of replies.
+ */
+const pageBack = (
+  timeline: EventTimeline,
+  events: MatrixEvent[],
+  token: string | null,
+) =>
+  timeline
+    .getTimelineSet()
+    .addEventsToTimeline(events, true, false, timeline, token);
+
+/** A live timeline holding `events`, oldest first. */
+const timelineOf = (events: MatrixEvent[]): EventTimeline => {
+  const live = timelineSet().getLiveTimeline();
+  pageBack(live, [...events].reverse(), null);
+  return live;
+};
+
 describe("following a thread", () => {
   const THREAD_ID = "$root";
   const threadEvent = (sender: string, relType: string): MatrixEvent =>
@@ -406,12 +440,15 @@ describe("following a thread", () => {
       origin_server_ts: 1,
       content: { "m.relates_to": { rel_type: relType, event_id: THREAD_ID } },
     });
-  const thread = (overrides: Partial<Thread> = {}) =>
+  const thread = (
+    overrides: Partial<Thread> = {},
+    events: MatrixEvent[] = [],
+  ) =>
     ({
       id: THREAD_ID,
       hasCurrentUserParticipated: false,
       rootEvent: { getSender: () => OTHER_ID },
-      events: [],
+      liveTimeline: timelineOf(events),
       ...overrides,
     }) as unknown as Thread;
   const room = (joined: number) =>
@@ -446,7 +483,7 @@ describe("following a thread", () => {
     expect(
       isFollowedThread(
         room(3),
-        thread({ events: [threadEvent(SELF_ID, "m.thread")] } as never),
+        thread({}, [threadEvent(SELF_ID, "m.thread")]),
         SELF_ID,
       ),
     ).toBe(true);
@@ -456,7 +493,7 @@ describe("following a thread", () => {
     expect(
       isFollowedThread(
         room(3),
-        thread({ events: [threadEvent(SELF_ID, "m.annotation")] } as never),
+        thread({}, [threadEvent(SELF_ID, "m.annotation")]),
         SELF_ID,
       ),
     ).toBe(false);
@@ -506,5 +543,103 @@ describe("roomUnread of a muted room", () => {
       highlight: false,
       markedUnread: true,
     });
+  });
+});
+
+describe("a long thread's timelines (#198)", () => {
+  const ROOT_ID = "$root";
+  const root = new MatrixEvent({
+    event_id: ROOT_ID,
+    room_id: ROOM_ID,
+    sender: OTHER_ID,
+    type: EventType.RoomMessage,
+    origin_server_ts: 0,
+    content: { msgtype: "m.text", body: "root" },
+  });
+  const reply = (index: number) =>
+    new MatrixEvent({
+      event_id: `$reply-${index}`,
+      room_id: ROOM_ID,
+      sender: OTHER_ID,
+      type: EventType.RoomMessage,
+      origin_server_ts: index,
+      content: {
+        msgtype: "m.text",
+        body: `reply ${index}`,
+        "m.relates_to": { rel_type: "m.thread", event_id: ROOT_ID },
+      },
+    });
+  const replies = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => reply(to - index));
+  const threadOn = (live: EventTimeline) =>
+    ({ id: ROOT_ID, liveTimeline: live }) as unknown as Thread;
+  const ids = (events: MatrixEvent[]) => events.map((event) => event.getId());
+
+  /** A thread loaded up to its root, then a sync with a gap. */
+  const afterSyncGap = () => {
+    const set = timelineSet();
+    pageBack(set.getLiveTimeline(), [...replies(1, 30), root], null);
+    set.resetLiveTimeline("before-gap", "after-gap");
+    return set.getLiveTimeline();
+  };
+
+  it("reads on across the timeline a sync gap left behind", () => {
+    const live = afterSyncGap();
+    // Paging the new live timeline back reaches the replies loaded before.
+    pageBack(live, replies(28, 45), "older");
+
+    expect(live.getPaginationToken(Direction.Backward)).toBeNull();
+    expect(linkedTimelines(live)).toHaveLength(2);
+    expect(ids(threadTimelineEvents(threadOn(live)))).toEqual(
+      ids([root, ...replies(1, 45).reverse()]),
+    );
+    expect(reachesThreadRoot(live, ROOT_ID)).toBe(true);
+    expect(hasOlderThreadReplies(threadOn(live))).toBe(false);
+  });
+
+  it("pages the new live timeline back before it is linked", () => {
+    const live = afterSyncGap();
+    pageBack(live, replies(40, 45), "older");
+
+    expect(linkedTimelines(live)).toEqual([live]);
+    expect(hasOlderThreadReplies(threadOn(live))).toBe(true);
+  });
+
+  it("does not take a timeline without token for a whole thread", () => {
+    // Before the SDK's first load of the thread, or after it failed.
+    const live = timelineOf(replies(38, 40).reverse());
+
+    expect(live.getPaginationToken(Direction.Backward)).toBeNull();
+    expect(reachesThreadRoot(live, ROOT_ID)).toBe(false);
+    expect(hasOlderThreadReplies(threadOn(live))).toBe(true);
+  });
+
+  it("pages without token from the latest reply, before the loaded ones", () => {
+    const live = timelineOf(replies(38, 40).reverse());
+    pageBack(live, replies(11, 40), "older");
+
+    expect(ids(threadTimelineEvents(threadOn(live)))).toEqual(
+      ids(replies(11, 40).reverse()),
+    );
+    expect(hasOlderThreadReplies(threadOn(live))).toBe(true);
+  });
+
+  it("stops at the loaded replies once the homeserver lost the root", () => {
+    const thread = threadOn(timelineOf(replies(38, 40).reverse()));
+    markThreadRootLost(thread);
+
+    expect(hasOlderThreadReplies(thread)).toBe(false);
+  });
+
+  it("stops at an older timeline without token, as Element", () => {
+    const set = timelineSet();
+    pageBack(set.getLiveTimeline(), replies(38, 40), null);
+    set.resetLiveTimeline("before-gap", "after-gap");
+    const live = set.getLiveTimeline();
+    pageBack(live, replies(39, 45), "older");
+
+    expect(linkedTimelines(live)).toHaveLength(2);
+    expect(reachesThreadRoot(live, ROOT_ID)).toBe(false);
+    expect(hasOlderThreadReplies(threadOn(live))).toBe(false);
   });
 });
