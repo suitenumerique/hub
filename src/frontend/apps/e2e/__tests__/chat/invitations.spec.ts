@@ -91,6 +91,8 @@ test.describe("Invitations", () => {
     await bobChat.timeline.expectMessageAbove(before);
   });
 
+  // Among themselves, invitations are sorted by name: since Synapse 1.162, the
+  // homeserver no longer dates them.
   test("lists invitations above newer activity", async ({ people, hub }) => {
     const alice = await people.create("Alice");
     const bob = await people.create("Bob");
@@ -109,8 +111,8 @@ test.describe("Invitations", () => {
     await test.step("newer activity stays below every invitation", async () => {
       await dave.api.createRoom({ invite: [bob.userId], isDirect: true });
       await expectOrder(bobChat, [
-        dave.displayName,
         alice.displayName,
+        dave.displayName,
         carol.displayName,
       ]);
       const after = uniqueText("After");
@@ -118,8 +120,8 @@ test.describe("Invitations", () => {
       await bobChat.openConversation(carol.displayName);
       await bobChat.timeline.expectMessage(after);
       await expectOrder(bobChat, [
-        dave.displayName,
         alice.displayName,
+        dave.displayName,
         carol.displayName,
       ]);
     });
@@ -127,8 +129,8 @@ test.describe("Invitations", () => {
     await test.step("the list read again after a reload agrees", async () => {
       await bobChat.reload();
       await expectOrder(bobChat, [
-        dave.displayName,
         alice.displayName,
+        dave.displayName,
         carol.displayName,
       ]);
     });

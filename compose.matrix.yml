@@ -24,7 +24,7 @@ services:
   # Synapse and MAS run as the host user so that, on Linux, they can write
   # data/matrix/synapse and read the 0600 keys in data/matrix/mas.
   synapse:
-    image: ghcr.io/element-hq/synapse:v1.136.0
+    image: ghcr.io/element-hq/synapse:v1.162.0
     user: "${DOCKER_USER:-1000}"
     environment:
       SYNAPSE_CONFIG_PATH: /config/homeserver.yaml

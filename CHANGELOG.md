@@ -32,6 +32,9 @@ and this project adheres to
 
 - 💄(frontend) Space the buttons of the "Chat connection interrupted" screen,
   which touched each other. #153
+- ⬆️(docker) Run Synapse 1.162.0 in the local Matrix stack, which migrates its
+  database. It no longer dates invitations: they stay above the other chats,
+  sorted by name among themselves.
 
 ### Fixed
 
