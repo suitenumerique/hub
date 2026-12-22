@@ -23,7 +23,7 @@ import {
   type ChatSecuritySnapshot,
 } from "@/features/drivers/security";
 import type { MatrixDriverSettings } from "./config";
-import { MatrixKeyBackup } from "./keyBackup";
+import { isBackupPreference, MatrixKeyBackup } from "./keyBackup";
 import { securityFailureReason, securitySendError } from "./securityErrors";
 import { suspectCryptoStorage } from "./storageFailure";
 
@@ -185,7 +185,10 @@ export class MatrixSecurity {
   };
   private onAccountData = (event: MatrixEvent): void => {
     if (
-      /^m\.(cross_signing|secret_storage|megolm_backup)/.test(event.getType())
+      /^m\.(cross_signing|secret_storage|megolm_backup)/.test(
+        event.getType(),
+      ) ||
+      isBackupPreference(event.getType())
     )
       this.refreshFromServer();
   };
@@ -359,7 +362,9 @@ export class MatrixSecurity {
       const matching = backup.matching;
       // No other device will send a key for these: a stale one is not replaced,
       // and there is none to send without a backup.
-      const noKeyExpected = ["stale-key", "missing"].includes(backup.state);
+      const noKeyExpected = ["stale-key", "missing", "disabled"].includes(
+        backup.state,
+      );
       this.inspectionFailure = undefined;
       this.publish({
         issue: undefined,

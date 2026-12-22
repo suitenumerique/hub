@@ -64,7 +64,7 @@ const isUnlockOver = (security: ChatSecuritySnapshot): boolean =>
   ["complete", "partial", "error"].includes(security.history) ||
   (security.trust === "verified" &&
     security.secrets === "ready" &&
-    ["missing", "stale-key"].includes(security.backup));
+    ["missing", "disabled", "stale-key"].includes(security.backup));
 
 /**
  * Follows the unlocking started from the card: it finds its state back after a

@@ -52,7 +52,10 @@ and this project adheres to
   computer slept, or when the first load of the thread failed or was slow, its
   older replies could no longer be reached. #198
 - 🐛(frontend) Let a verified device send messages when its key backup is
-  missing, not trusted or cannot be checked, as Element does. #199
+  missing, not trusted or cannot be checked, as Element does. The encryption
+  settings then say that the history cannot be recovered on a new device and
+  how to turn on the backup in Tchap, and show a backup turned off on purpose
+  as "Turned off" rather than as a problem. #199
 
 ### Security
 

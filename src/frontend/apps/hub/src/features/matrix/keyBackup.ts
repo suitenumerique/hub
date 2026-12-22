@@ -12,6 +12,14 @@ type BackupInspection = {
   uploading: boolean;
 };
 
+// The account data where Element and Tchap keep the choice to turn the backup
+// off, and its unstable equivalent, read only without the first one.
+const BACKUP_PREFERENCE = "m.key_backup";
+const BACKUP_DISABLED_UNSTABLE = "m.org.matrix.custom.backup_disabled";
+
+export const isBackupPreference = (eventType: string): boolean =>
+  eventType === BACKUP_PREFERENCE || eventType === BACKUP_DISABLED_UNSTABLE;
+
 /** Cache public metadata only; decryption keys remain owned by Rust Crypto. */
 export class MatrixKeyBackup {
   private info: KeyBackupInfo | null | undefined;
@@ -37,7 +45,11 @@ export class MatrixKeyBackup {
     assertCurrent();
     if (this.failure) throw this.failure.cause;
     if (!this.info)
-      return { state: "missing", matching: false, uploading: false };
+      return {
+        state: this.isTurnedOff() ? "disabled" : "missing",
+        matching: false,
+        uploading: false,
+      };
     const version = this.info.version;
     if (!version) throw new Error("Backup response has no version");
 
@@ -58,7 +70,7 @@ export class MatrixKeyBackup {
       active = await crypto.getActiveSessionBackupVersion();
     }
     let state: BackupInspection["state"] = "unavailable";
-    if (!trust.trusted) state = "untrusted";
+    if (!trust.trusted) state = this.isTurnedOff() ? "disabled" : "untrusted";
     else if (!trust.matchesDecryptionKey) {
       // The SDK asks other devices for a backup key only when none is stored:
       // a key left from a replaced backup prevents requesting the new one.
@@ -72,6 +84,16 @@ export class MatrixKeyBackup {
       matching: trust.trusted && trust.matchesDecryptionKey,
       uploading: trust.trusted && active === version,
     };
+  }
+
+  /** Whether the person chose, in another client, to go without a backup. */
+  private isTurnedOff(): boolean {
+    const preference = this.mx.getAccountData(BACKUP_PREFERENCE)?.getContent();
+    if (preference) return preference.enabled === false;
+    return (
+      this.mx.getAccountData(BACKUP_DISABLED_UNSTABLE)?.getContent()
+        .disabled === true
+    );
   }
 
   private async readServerInfo(): Promise<KeyBackupInfo | null> {

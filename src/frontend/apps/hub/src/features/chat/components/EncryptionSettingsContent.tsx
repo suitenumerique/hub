@@ -65,7 +65,12 @@ export const EncryptionSettingsContent = ({
   const needsExternalSetup =
     missingIdentity || (!verified && noReferenceDevice);
   const delayed = verified && security.secrets === "delayed";
-  const backupNeedsSetup = ["missing", "untrusted"].includes(security.backup);
+  const backupNeedsSetup = ["missing", "disabled", "untrusted"].includes(
+    security.backup,
+  );
+  // Without a usable backup, only the keys that sending needs are worth a wait.
+  const keysOverdue =
+    delayed && (!backupNeedsSetup || !security.canSendEncrypted);
   const historyIncomplete = ["partial", "error"].includes(security.history);
   const restoring = security.history === "restoring";
   // An active backup does not imply that all historical keys were recovered.
@@ -75,10 +80,10 @@ export const EncryptionSettingsContent = ({
     !verifying &&
     !restoring &&
     (!!security.issue ||
+      keysOverdue ||
       (verified &&
         !backupNeedsSetup &&
-        (delayed ||
-          historyIncomplete ||
+        (historyIncomplete ||
           security.backup === "unavailable" ||
           (backupActive && security.history === "idle"))));
   const showExternal =
@@ -105,6 +110,8 @@ export const EncryptionSettingsContent = ({
       return { type: "neutral", label: t("Checking…") };
     if (security.backup === "waiting-key")
       return { type: "neutral", label: t("Waiting for keys") };
+    if (security.backup === "disabled")
+      return { type: "neutral", label: t("Turned off") };
     if (security.backup === "stale-key")
       return { type: "warning", label: t("History unavailable") };
     return { type: "warning", label: t("Needs attention") };
@@ -148,13 +155,15 @@ export const EncryptionSettingsContent = ({
     switch (security.backup) {
       case "missing":
         return t(
-          "No key backup is configured. Set one up in {{client}} to recover your messages on a new device.",
-          { client: clientLabel },
+          "No backup is set up. You can send messages, but your history cannot be recovered on a new device.",
+        );
+      case "disabled":
+        return t(
+          "The backup is turned off for your account. You can send messages, but your history cannot be recovered on a new device.",
         );
       case "untrusted":
         return t(
-          "This backup cannot be trusted yet. Recover your account in {{client}} before using it.",
-          { client: clientLabel },
+          "This browser cannot trust your backup. You can send messages, but your history cannot be recovered on a new device.",
         );
       case "waiting-key":
         return delayed
@@ -218,7 +227,7 @@ export const EncryptionSettingsContent = ({
           </Badge>
         </div>
         <p>{deviceDescription()}</p>
-        {delayed && security.backup !== "waiting-key" && !backupNeedsSetup && (
+        {keysOverdue && security.backup !== "waiting-key" && (
           <p className="hub__security-feedback" role="status">
             {t(
               "The keys are taking longer than expected. Keep {{client}} open and unlocked, then retry recovery.",
@@ -262,6 +271,23 @@ export const EncryptionSettingsContent = ({
           </Badge>
         </div>
         <p>{backupDescription()}</p>
+        {verified && backupNeedsSetup && (
+          <>
+            <p>
+              {t("To turn on the backup in {{client}}:", {
+                client: clientLabel,
+              })}
+            </p>
+            {/* The names of the Tchap screens, as its own interface shows them. */}
+            <ol className="hub__security-steps">
+              <li>{t("Open Settings → Encrypted messages.")}</li>
+              <li>{t("Turn on “Activate automatic backup of messages”.")}</li>
+              <li>
+                {t("If a verification code is requested instead, enter yours.")}
+              </li>
+            </ol>
+          </>
+        )}
         {backupActive && (
           <p className="hub__security-note">
             {t(
