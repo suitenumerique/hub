@@ -184,12 +184,12 @@ def preflight() -> Path:
 
 
 def wait_ready() -> None:
-    # Synapse 1.136 serves the MSC2965 path, as configured in homeserver.yaml.
+    # The Hub signs in through the stable path, served since Synapse 1.138.
     # Listening ports are not enough: seeding needs working discovery endpoints
     # with the expected local issuer, not just running containers.
     urls = [
         "http://localhost:9808/_matrix/client/versions",
-        "http://localhost:9808/_matrix/client/unstable/org.matrix.msc2965/auth_metadata",
+        "http://localhost:9808/_matrix/client/v1/auth_metadata",
         "http://localhost:9810/.well-known/openid-configuration",
     ]
     deadline = time.monotonic() + 180

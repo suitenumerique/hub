@@ -48,8 +48,8 @@ form_secret: "ThisIsAFormSecretForDevOnly"
 # Delegated auth (MSC3861, stabilised in Synapse >= 1.136 + MAS >= 0.20).
 # `endpoint` is the SERVER-side address (Docker network); the issuer the
 # browser sees comes from MAS's own http.public_base, relayed through
-# /_matrix/client/unstable/org.matrix.msc2965/auth_metadata (the /v1 path is
-# not served yet on this Synapse). `secret` must equal MAS `matrix.secret`.
+# /_matrix/client/v1/auth_metadata (served since Synapse 1.138). `secret` must
+# equal MAS `matrix.secret`.
 matrix_authentication_service:
   enabled: true
   endpoint: http://mas:8080/
