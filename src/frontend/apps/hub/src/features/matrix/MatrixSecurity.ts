@@ -46,8 +46,8 @@ export class MatrixSecurity {
   private timer: ReturnType<typeof setInterval>;
   private identityRevision = 0;
   private identityReplaced = false;
-  // Once setup succeeds, a temporary backup outage must not disable sending.
-  // Losing identity trust clears this latch and requires setup checks again.
+  // Set once the device is verified and holds its signing secrets. Losing
+  // identity trust clears this latch and requires setup checks again.
   private operational = false;
   private restoreRequested = false;
   private restoring: Promise<void> | null = null;
@@ -331,6 +331,10 @@ export class MatrixSecurity {
         }),
       );
       if (this.stopped || currentRevision !== this.identityRevision) return;
+      // SAS completion alone is insufficient for first use: signing secrets
+      // must have arrived. As in Element, the key backup never gates sending:
+      // it only serves history recovery, and the settings report its problems.
+      if (verified && haveSigningSecrets) this.operational = true;
       this.publish({
         referenceDeviceCount: referenceDevices.filter(Boolean).length,
         trust: deviceTrust,
@@ -353,27 +357,24 @@ export class MatrixSecurity {
         });
       }
       const matching = backup.matching;
-      // SAS completion alone is insufficient for first use: signing secrets
-      // must have arrived and new keys must reach the trusted backup. Its
-      // decryption key only serves history recovery, so it never gates sending:
-      // a backup replaced while this device was unverified is not re-shared.
-      const ready =
-        verified && haveSigningSecrets && !!version && backup.uploading;
-      if (ready) this.operational = true;
+      // No other device will send a key for these: a stale one is not replaced,
+      // and there is none to send without a backup.
+      const noKeyExpected = ["stale-key", "missing"].includes(backup.state);
       this.inspectionFailure = undefined;
       this.publish({
         issue: undefined,
-        // A stale key is not awaited: no other device will send a new one.
         secrets:
-          haveSigningSecrets && (matching || backup.state === "stale-key")
+          haveSigningSecrets && (matching || noKeyExpected)
             ? "ready"
             : "waiting",
         backupVersion: version,
         backup: backup.state,
         canSendEncrypted: verified && this.operational,
       });
-      if (ready && matching && this.restoreRequested && !this.restoring)
-        this.restore(version!);
+      const canRestore =
+        verified && haveSigningSecrets && matching && backup.uploading;
+      if (canRestore && version && this.restoreRequested && !this.restoring)
+        this.restore(version);
     } catch (cause) {
       if (this.stopped || revision !== this.identityRevision) return;
       this.inspectionFailure = { area, cause };

@@ -63,8 +63,8 @@ const isUnlockOver = (security: ChatSecuritySnapshot): boolean =>
   (security.secrets === "delayed" && security.issue === undefined) ||
   ["complete", "partial", "error"].includes(security.history) ||
   (security.trust === "verified" &&
-    (security.backup === "missing" ||
-      (security.backup === "stale-key" && security.secrets === "ready")));
+    security.secrets === "ready" &&
+    ["missing", "stale-key"].includes(security.backup));
 
 /**
  * Follows the unlocking started from the card: it finds its state back after a

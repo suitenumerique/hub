@@ -61,9 +61,9 @@ export type ChatSendState = "ready" | "checking" | "blocked";
 
 /**
  * Send state of an encrypted conversation. Every page load starts with
- * `trust: "checking"`, and a verified device can only send once its backup
- * check ends; a failed check reports an `issue` and blocks. As in Element,
- * nothing is reported to the user before the first check has run.
+ * `trust: "checking"`; a failed check of the device reports an `issue` and
+ * blocks. As in Element, the state of the key backup never blocks, and nothing
+ * is reported to the user before the first check has run.
  */
 export const securitySendState = (
   security: ChatSecuritySnapshot,

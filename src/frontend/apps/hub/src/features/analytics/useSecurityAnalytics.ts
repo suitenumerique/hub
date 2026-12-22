@@ -59,7 +59,8 @@ const readyHistory = (
   if (security.history === "complete" || security.history === "partial") {
     return security.history;
   }
-  return security.history === "error" || security.backup === "stale-key"
+  return security.history === "error" ||
+    ["stale-key", "missing"].includes(security.backup)
     ? "partial"
     : null;
 };
