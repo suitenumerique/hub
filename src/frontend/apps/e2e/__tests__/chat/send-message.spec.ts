@@ -10,6 +10,7 @@ import { uniqueId, uniqueText } from "./utils/ids";
 import {
   delayRequests,
   holdRequests,
+  neverAnswerRequests,
   SEND_REQUESTS,
   SYNC_REQUESTS,
 } from "./utils/network";
@@ -520,7 +521,7 @@ test.describe("Messages sent in the background", () => {
 
     const chat = await hub.open(alice);
     await chat.openConversation(bob.displayName);
-    await chat.page.route(SEND_REQUESTS, () => new Promise(() => {}));
+    await neverAnswerRequests(chat.page, SEND_REQUESTS);
     await chat.composer.field.fill(inFlight);
     await chat.composer.field.press("Enter");
     await chat.composer.field.fill(queued);
@@ -834,7 +835,7 @@ test.describe("Messages sent in the background", () => {
     });
 
     await test.step("after closing the tab, Bob's device decrypts it", async () => {
-      await chat.page.route(SEND_REQUESTS, () => new Promise(() => {}));
+      await neverAnswerRequests(chat.page, SEND_REQUESTS);
       await chat.composer.field.fill(closedTab);
       await chat.composer.field.press("Enter");
       await chat.timeline.expectMessageOnce(closedTab);

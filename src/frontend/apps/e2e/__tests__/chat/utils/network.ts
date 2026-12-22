@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { Page } from "@playwright/test";
 
 /** Room history requests (`/rooms/{roomId}/messages`) of the client API. */
@@ -140,6 +143,31 @@ export const holdRequests = async (
       await page.unroute(url);
     },
   };
+};
+
+/**
+ * Leaves the matching requests of a page in flight until it closes: they go to
+ * a server that never answers. A route left pending is not enough, as the
+ * browser can send its request to the homeserver while the page closes.
+ */
+export const neverAnswerRequests = async (
+  page: Page,
+  url: RegExp,
+): Promise<void> => {
+  const server = createServer(() => {});
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  page.once("close", () => {
+    server.close();
+    server.closeAllConnections();
+  });
+  await page.route(url, async (route) => {
+    const unanswered = new URL(route.request().url());
+    unanswered.host = `127.0.0.1:${port}`;
+    await route.continue({ url: unanswered.href });
+  });
 };
 
 type SyncBody = { to_device?: { events?: unknown[] } };
