@@ -4,10 +4,11 @@ import {
   IndexedDBCryptoStore,
   IndexedDBStore,
   MatrixClient,
+  MatrixScheduler,
   RoomNameType,
   SyncState,
   type RoomNameState,
-  type TokenRefreshFunction,
+  type TokenRefreshCallback,
 } from "matrix-js-sdk/lib/matrix";
 
 import { withoutOrganization } from "@/features/drivers/implementations/matrixIdentity";
@@ -40,10 +41,16 @@ type InitClientOptions = {
   syncStoreDbName?: string;
   cryptoStoreDbName?: string;
   /**
-   * Called by the SDK when a request hits an expired access token. Without it,
-   * the SDK cannot refresh OIDC tokens and treats the 401 as a hard logout.
+   * Lets the SDK refresh an expired access token with the issuer, as Element
+   * does. Without it, the SDK cannot refresh OIDC tokens and treats the 401
+   * as a hard logout.
    */
-  tokenRefreshFunction?: TokenRefreshFunction;
+  tokenRefresh?: {
+    /** The OAuth client the session was signed in with. */
+    oauthClientId: string;
+    /** Persists the rotated tokens for the next page load. */
+    onTokenRefresh: TokenRefreshCallback;
+  };
   /**
    * Called when no saved sync can be replayed: the first `/sync` then loads
    * the whole account, which can take minutes.
@@ -267,11 +274,15 @@ const buildClient = (
     baseUrl: user.homeserverUrl,
     accessToken: user.accessToken,
     refreshToken: user.refreshToken,
-    tokenRefreshFunction: options.tokenRefreshFunction,
+    oauthClientId: options.tokenRefresh?.oauthClientId,
+    onTokenRefresh: options.tokenRefresh?.onTokenRefresh,
     userId: user.mxId,
     store: indexedDBStore,
     cryptoStore: legacyCryptoStore,
     deviceId: user.deviceId,
+    // A message sent offline shows as failed at once, with its Retry, rather
+    // than after the retries matrix-js-sdk 45 makes on connection errors.
+    scheduler: new MatrixScheduler(MatrixScheduler.RETRY_BACKOFF_RATELIMIT),
     timelineSupport: true,
     roomNameGenerator: localizedRoomNameGenerator,
     // Hub does not expose Matrix calls yet. Keeping VoIP off avoids the SDK's

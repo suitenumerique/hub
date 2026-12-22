@@ -1,4 +1,5 @@
 import {
+  type AccessTokens,
   ClientEvent,
   ConditionKind,
   EventStatus,
@@ -77,10 +78,8 @@ import {
 } from "../security";
 import { MatrixUserInterface } from "@/features/matrix/types";
 import {
-  buildOidcTokenRefreshFunction,
   completeOidcLogin,
   getOIDCAuthUrl,
-  getOidcRedirectUri,
   getUserIdFromAccessToken,
   type OidcClient,
 } from "@/features/matrix/utils/auth";
@@ -358,12 +357,12 @@ const STORAGE = {
 
 /**
  * OIDC session data persisted so tokens can be refreshed after a reload.
- * Sessions saved before matrix-js-sdk 42 also hold an ID token, now unused.
+ * Sessions saved before matrix-js-sdk 42 also hold an ID token, and before
+ * matrix-js-sdk 45 a redirect URI, both now unused.
  */
 type StoredOidc = {
   clientId: string;
   issuer: string;
-  redirectUri: string;
 };
 const SYNC_STORE_DB_NAME = "matrix-web-sync-store";
 const CRYPTO_STORE_DB_NAME = "crypto-store";
@@ -3671,9 +3670,6 @@ export class MatrixDriver extends Driver {
     this.writeStoredJson(STORAGE.oidc, {
       clientId: oidc.clientId,
       issuer: oidc.issuer,
-      // Keep the token refresh metadata aligned with the registered callback
-      // used to start authorization, including logins started from deep links.
-      redirectUri: getOidcRedirectUri(),
     } satisfies StoredOidc);
     return matrixUser;
   }
@@ -3745,7 +3741,7 @@ export class MatrixDriver extends Driver {
       onFullSync: onFirstSync,
       syncStoreDbName: this.key(SYNC_STORE_DB_NAME),
       cryptoStoreDbName: this.cryptoStoreDbName(user),
-      tokenRefreshFunction: this.buildTokenRefreshFunction(user),
+      tokenRefresh: this.buildTokenRefresh(user),
       onStorageFailed: (failure) => this.onStorageFailed(failure, generation),
       onSyncStoreReady: async (client, joinedRoomIds) => {
         assertActive();
@@ -4814,42 +4810,34 @@ export class MatrixDriver extends Driver {
   }
 
   /**
-   * Wires OIDC token refresh for this session. Returns `undefined` when the
-   * pieces needed to refresh are missing (no refresh token, no persisted OIDC
-   * session) — the client then behaves as before, just without auto-refresh.
-   * On a successful refresh the rotated tokens are persisted so the next page
-   * load starts from a valid access token instead of a dead one.
+   * Wires OIDC token refresh for this session, as Element does. Returns
+   * `undefined` when the pieces needed to refresh are missing (no refresh
+   * token, no persisted OIDC session): the client then behaves as before,
+   * just without auto-refresh. The SDK reads the issuer from the homeserver
+   * at the first refresh, so a page load with a valid token makes no extra
+   * request. The rotated tokens are persisted so the next page load starts
+   * from a valid access token instead of a dead one.
    */
-  private buildTokenRefreshFunction(user: MatrixUserInterface) {
+  private buildTokenRefresh(user: MatrixUserInterface) {
     const oidc = this.readStoredJson<StoredOidc>(STORAGE.oidc);
     if (!oidc || !user.refreshToken || !user.deviceId) {
       return undefined;
     }
     const generation = this.clientGeneration;
-    const assertCurrent = () => {
-      this.assertOwner();
-      if (generation !== this.clientGeneration)
-        throw new DOMException("Session replaced", "AbortError");
-    };
-    const refresh = buildOidcTokenRefreshFunction({
-      homeserverUrl: user.homeserverUrl,
-      clientId: oidc.clientId,
-      redirectUri: oidc.redirectUri,
-      deviceId: user.deviceId,
-      onTokensRefreshed: ({ accessToken, refreshToken }) => {
+    return {
+      oauthClientId: oidc.clientId,
+      onTokenRefresh: ({ accessToken, refreshToken }: AccessTokens) => {
         // A refresh started by the previous client must not overwrite tokens
         // saved by its replacement while the refresh request was in flight.
-        assertCurrent();
+        this.assertOwner();
+        if (generation !== this.clientGeneration)
+          throw new DOMException("Session replaced", "AbortError");
         this.writeStoredJson(STORAGE.user, {
           ...user,
           accessToken,
           refreshToken: refreshToken ?? user.refreshToken,
         } satisfies MatrixUserInterface);
       },
-    });
-    return (token: string) => {
-      assertCurrent();
-      return this.track(refresh(token));
     };
   }
 

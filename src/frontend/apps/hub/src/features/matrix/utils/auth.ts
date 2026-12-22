@@ -1,12 +1,9 @@
 import {
-  type AccessTokens,
   createClient,
   MatrixClient,
   MatrixError,
   OAuth2,
   OAuth2Error,
-  TokenRefresher,
-  type TokenRefreshFunction,
   type ValidatedAuthMetadata,
 } from "matrix-js-sdk/lib/matrix";
 import { secureRandomString } from "matrix-js-sdk/lib/randomstring";
@@ -78,7 +75,7 @@ export const getOIDCAuthUrl = async (
     "clientId" in client
       ? client.clientId
       : await registerClient(metadata, client.clientName, redirectUri);
-  const auth = new OAuth2(metadata, { clientId, redirectUri });
+  const auth = new OAuth2(metadata, { clientId });
   const state = secureRandomString(STATE_LENGTH);
   sessionStorage.setItem(
     AUTH_CONTEXT_STORAGE_PREFIX + state,
@@ -89,7 +86,11 @@ export const getOIDCAuthUrl = async (
     } satisfies StoredAuthContext),
   );
   const url = new URL(
-    await auth.generateAuthorizationCodeGrantUrl(state, RESPONSE_MODE),
+    await auth.generateAuthorizationCodeGrantUrl(
+      state,
+      redirectUri,
+      RESPONSE_MODE,
+    ),
   );
   url.searchParams.set("login_hint", email);
   return url.toString();
@@ -138,10 +139,11 @@ export const completeOidcLogin = async (params: {
 }): Promise<CompleteOidcLoginResponse> => {
   const { code, state } = params;
   const { homeserverUrl, metadata, authContext } = takeStoredAuthContext(state);
+  // The token request repeats the callback the authorization used.
   const tokenResponse = await new OAuth2(
     metadata,
     authContext,
-  ).completeAuthorizationCodeGrant(code);
+  ).completeAuthorizationCodeGrant(code, getOidcRedirectUri());
 
   return {
     homeserverUrl,
@@ -150,53 +152,6 @@ export const completeOidcLogin = async (params: {
     clientId: authContext.clientId,
     issuer: metadata.issuer,
   };
-};
-
-type RefreshedTokens = Pick<AccessTokens, "accessToken" | "refreshToken">;
-
-/**
- * Builds the `tokenRefreshFunction` the Matrix client calls when it hits an
- * expired access token. Without this, the SDK treats a 401 after token expiry
- * as a hard logout.
- * The issuer endpoints are read from the homeserver at the first refresh, so a
- * page load with a valid token makes no extra request.
- * `onTokensRefreshed` lets the caller persist the rotated tokens for the next
- * page load, so token persistence stays owned by the driver.
- */
-export const buildOidcTokenRefreshFunction = (params: {
-  homeserverUrl: string;
-  clientId: string;
-  redirectUri: string;
-  deviceId: string;
-  onTokensRefreshed: (tokens: RefreshedTokens) => void;
-}): TokenRefreshFunction => {
-  let refresher: Promise<TokenRefresher> | undefined;
-  const getRefresher = (): Promise<TokenRefresher> => {
-    refresher ??= createClient({ baseUrl: params.homeserverUrl })
-      .getAuthMetadata()
-      .then(
-        (metadata) =>
-          new TokenRefresher(
-            new OAuth2(metadata, {
-              clientId: params.clientId,
-              redirectUri: params.redirectUri,
-              deviceId: params.deviceId,
-            }),
-            async (tokens) => params.onTokensRefreshed(tokens),
-          ),
-      )
-      .catch((error: unknown) => {
-        // Let the next refresh read the metadata again. The SDK logs out on a
-        // MatrixError, so a homeserver error here (a 5xx while its auth
-        // service restarts, a 429) must stay a failure it retries, as with the
-        // OIDC refresher of matrix-js-sdk 41.
-        refresher = undefined;
-        throw new Error("Failed to read the OAuth metadata.", { cause: error });
-      });
-    return refresher;
-  };
-  return async (refreshToken) =>
-    (await getRefresher()).tokenRefreshFunction(refreshToken);
 };
 
 /**

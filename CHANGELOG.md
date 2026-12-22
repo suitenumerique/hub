@@ -56,6 +56,10 @@ and this project adheres to
 
 - ⬆️(backend) Update Django to 6.1.4, which fixes CVE-2026-132092 and
   CVE-2026-124827.
+- ⬆️(frontend) Update matrix-js-sdk to 45.4.0 and its encryption module to
+  19.3.1, which fixes four critical vulnerabilities (MATRIXSEC-2026-1882,
+  1894, 1897 and 1903). Signing in now needs a homeserver with the stable
+  OAuth 2 metadata endpoint, such as Synapse 1.138 or later.
 
 ## [v0.2.0] - 2026-11-23
 
