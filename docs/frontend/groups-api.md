@@ -57,7 +57,6 @@ type GroupUser = {
 type GroupAccess = { id: string; role: GroupRole; user: GroupUser };
 
 type CreateGroupPayload = {
-  matrix_account_id: string; // compte de chat du front, ex. "matrix-local"
   name: string;
   emoji: string;
   invitees: string[]; // identifiants Matrix, sans l'utilisateur courant
@@ -186,7 +185,7 @@ Ouvrir la console du navigateur et filtrer sur `[groups]`. Chaque action affiche
 la route et le corps qui partiraient, par exemple :
 
 ```text
-[groups] POST groups/ {matrix_account_id: "matrix-local", name: "Projet Fusée", emoji: "🌲", invitees: [...]}
+[groups] POST groups/ {name: "Projet Fusée", emoji: "🌲", invitees: [...]}
 [groups] PATCH groups/demo-admin/ (or Matrix room demo-group-admin) {name: "Projet Fusée", emoji: "🌲"}
 ```
 

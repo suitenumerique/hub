@@ -51,7 +51,6 @@ export const CreateGroupModal = ({
     setErrorMessage(null);
     createGroup.mutate(
       {
-        matrix_account_id: accountId,
         name,
         emoji,
         invitees: invitees.map((user) => user.id),

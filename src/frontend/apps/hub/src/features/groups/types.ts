@@ -35,7 +35,6 @@ export type GroupAccess = {
 
 export type CreateGroupPayload = {
   /** Chat account the group's conversation is created on. */
-  matrix_account_id: string;
   name: string;
   emoji: string;
   /** Chat user ids, the current user excluded. */

@@ -11,9 +11,12 @@ from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from lasuite.drf.models.choices import (
+    RoleChoices,
+)
 from timezone_field import TimeZoneField
 
-from core.validators import sub_validator
+from core.validators import GraphemeMaxLengthValidator, sub_validator
 
 logger = getLogger(__name__)
 
@@ -166,3 +169,58 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
 
     def __str__(self):
         return self.email or self.admin_email or str(self.id)
+
+
+class WorkGroup(BaseModel):
+    """A workgroup of users"""
+
+    name = models.CharField(max_length=255)
+    emoji = models.CharField(
+        blank=True, default="", validators=[GraphemeMaxLengthValidator(1)]
+    )
+
+    members = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        through="core.WorkGroupUserAccess",
+        through_fields=("workgroup", "user"),
+        related_name="workgroups",
+    )
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.RESTRICT,  # For traceability and accountability
+        related_name="+",
+    )
+
+    class Meta:
+        db_table = "hub_workgroup"
+        verbose_name = _("workgroup")
+        verbose_name_plural = _("workgroups")
+
+    def __str__(self):
+        return f"{self.pk} - {self.name}"
+
+
+class WorkGroupUserAccess(BaseModel):
+    """Access control for a workgroup"""
+
+    workgroup = models.ForeignKey(WorkGroup, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    role = models.CharField(choices=RoleChoices.choices, default=RoleChoices.READER)
+
+    class Meta:
+        db_table = "hub_workgroup_user_access"
+        verbose_name = _("workgroup's user access")
+        verbose_name_plural = _("workgroup's user accesses")
+        constraints = [
+            models.UniqueConstraint(
+                "workgroup", "user", name="unique_access_for_user_per_workgroup"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.pk} - {self.role} access to {self.workgroup.pk}"

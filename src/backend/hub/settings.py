@@ -18,10 +18,13 @@ from django.utils.translation import gettext_lazy as _
 
 import sentry_sdk
 from configurations import Configuration, values
+from corsheaders.defaults import default_headers
 from csp.constants import NONE
 from lasuite.configuration.values import SecretFileValue
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
+
+from hub.configuration import MessagingBackendConfigFileValue
 
 # pylint: disable=too-many-lines
 
@@ -229,6 +232,8 @@ class Base(Configuration):
     INSTALLED_APPS = [
         # hub
         "core",
+        "messaging_backends",
+        "messaging_backends.matrix",
         "demo",
         "e2e",
         "drf_spectacular",
@@ -338,6 +343,7 @@ class Base(Configuration):
     CORS_ALLOW_ALL_ORIGINS = values.BooleanValue(False)
     CORS_ALLOWED_ORIGINS = values.ListValue([])
     CORS_ALLOWED_ORIGIN_REGEXES = values.ListValue([])
+    CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key")
 
     # Sentry
     SENTRY_DSN = values.Value(None, environ_name="SENTRY_DSN", environ_prefix=None)
@@ -626,6 +632,13 @@ class Base(Configuration):
     # Login URL
     LOGIN_URL = f"/api/{API_VERSION}/login/"
 
+    # Messaging backends
+    MESSAGING_BACKEND_CONFIG = MessagingBackendConfigFileValue(
+        default=[],
+        environ_name="MESSAGING_BACKEND_CONFIG",
+        environ_prefix=None,
+    )
+
     # pylint: disable=invalid-name
     @property
     def ENVIRONMENT(self):
@@ -748,8 +761,6 @@ class Test(Base):
     # Static files are not used in the test environment
     # Tests are raising warnings because the /data/static directory does not exist
     STATIC_ROOT = None
-
-    CELERY_TASK_ALWAYS_EAGER = values.BooleanValue(True)
 
     def __init__(self):
         # pylint: disable=invalid-name

@@ -1,11 +1,5 @@
 import { fetchAPI } from "@/features/api/fetchApi";
-// import { getRegistry } from "@/features/drivers/DriverRegistry"; // [groups:matrix]
 import type { ApiConfig, ChatRef, User } from "@/features/drivers/types";
-import {
-  DEMO_ACCESSES,
-  DEMO_FILES,
-  DEMO_GROUPS,
-} from "@/features/groups/demoGroups";
 import type {
   AddGroupAccessesPayload,
   CreateGroupPayload,
@@ -72,29 +66,21 @@ export class StandardHubApi implements HubApi {
 
   async getGroups(): Promise<Group[]> {
     console.log("[groups] GET groups/");
-    // const response = await fetchAPI(`groups/`, undefined, {
-    //   redirectOn40x: false,
-    // });
-    // return response.json();
-    return DEMO_GROUPS;
+    const response = await fetchAPI(`groups/`, undefined, {
+      redirectOn40x: false,
+    });
+    return response.json().results;
   }
 
   async createGroup(payload: CreateGroupPayload): Promise<Group | undefined> {
     console.log("[groups] POST groups/", payload);
-    // const response = await fetchAPI(
-    //   `groups/`,
-    //   { method: "POST", body: JSON.stringify(payload) },
-    //   { redirectOn40x: false },
-    // );
-    // return response.json();
-    return undefined;
+    const response = await fetchAPI(
+      `groups/`,
+      { method: "POST", body: JSON.stringify(payload) },
+      { redirectOn40x: false },
+    );
+    return response.json();
   }
-
-  // Hub or Matrix? When this was written, we did not know whether the two
-  // methods below would go through the Hub or straight to Matrix. Both versions
-  // are kept: uncomment one and delete the other, with `chatRef` (the group's
-  // conversation) if it is the Hub. The Matrix version also needs every block
-  // marked `[groups:matrix]` in the code: the import above, and the drivers.
 
   async updateGroup(
     groupId: string,
@@ -106,20 +92,12 @@ export class StandardHubApi implements HubApi {
       payload,
     );
 
-    // Version 1: through the Hub.
-    // const response = await fetchAPI(
-    //   `groups/${groupId}/`,
-    //   { method: "PATCH", body: JSON.stringify(payload) },
-    //   { redirectOn40x: false },
-    // );
-    // return response.json();
-
-    // Version 2: straight to Matrix. [groups:matrix]
-    // await getRegistry()
-    //   .get(chatRef.accountId)
-    //   .updateGroup(chatRef.chatId, payload);
-
-    return undefined;
+    const response = await fetchAPI(
+      `groups/${groupId}/`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+      { redirectOn40x: false },
+    );
+    return response.json();
   }
 
   async getGroupAccesses(
@@ -130,20 +108,12 @@ export class StandardHubApi implements HubApi {
       `[groups] GET groups/${groupId}/accesses/ (or Matrix room ${chatRef.chatId})`,
     );
 
-    // Version 1: through the Hub.
-    // const response = await fetchAPI(
-    //   `groups/${groupId}/accesses/`,
-    //   undefined,
-    //   { redirectOn40x: false },
-    // );
-    // return response.json();
-
-    // Version 2: straight to Matrix. [groups:matrix]
-    // return getRegistry()
-    //   .get(chatRef.accountId)
-    //   .getGroupAccesses(chatRef.chatId);
-
-    return DEMO_ACCESSES;
+    const response = await fetchAPI(
+      `groups/${groupId}/accesses/`,
+      undefined,
+      { redirectOn40x: false },
+    );
+    return response.json();
   }
 
   async addGroupAccesses(
@@ -151,11 +121,11 @@ export class StandardHubApi implements HubApi {
     payload: AddGroupAccessesPayload,
   ): Promise<void> {
     console.log(`[groups] POST groups/${groupId}/accesses/`, payload);
-    // await fetchAPI(
-    //   `groups/${groupId}/accesses/`,
-    //   { method: "POST", body: JSON.stringify(payload) },
-    //   { redirectOn40x: false },
-    // );
+    await fetchAPI(
+      `groups/${groupId}/accesses/`,
+      { method: "POST", body: JSON.stringify(payload) },
+      { redirectOn40x: false },
+    );
   }
 
   async updateGroupAccess(
@@ -166,30 +136,29 @@ export class StandardHubApi implements HubApi {
     console.log(`[groups] PATCH groups/${groupId}/accesses/${accessId}/`, {
       role,
     });
-    // await fetchAPI(
-    //   `groups/${groupId}/accesses/${accessId}/`,
-    //   { method: "PATCH", body: JSON.stringify({ role }) },
-    //   { redirectOn40x: false },
-    // );
+    await fetchAPI(
+      `groups/${groupId}/accesses/${accessId}/`,
+      { method: "PATCH", body: JSON.stringify({ role }) },
+      { redirectOn40x: false },
+    );
   }
 
   async deleteGroupAccess(groupId: string, accessId: string): Promise<void> {
     console.log(`[groups] DELETE groups/${groupId}/accesses/${accessId}/`);
-    // await fetchAPI(
-    //   `groups/${groupId}/accesses/${accessId}/`,
-    //   { method: "DELETE" },
-    //   { redirectOn40x: false },
-    // );
+    await fetchAPI(
+      `groups/${groupId}/accesses/${accessId}/`,
+      { method: "DELETE" },
+      { redirectOn40x: false },
+    );
   }
 
   /** The Drive files shared with the group (#35). */
   async getGroupFiles(groupId: string): Promise<GroupFile[]> {
     console.log(`[groups] GET groups/${groupId}/files/`);
-    // const response = await fetchAPI(`groups/${groupId}/files/`, undefined, {
-    //   redirectOn40x: false,
-    // });
-    // return response.json();
-    return DEMO_FILES;
+    const response = await fetchAPI(`groups/${groupId}/files/`, undefined, {
+      redirectOn40x: false,
+    });
+    return response.json();
   }
 }
 
