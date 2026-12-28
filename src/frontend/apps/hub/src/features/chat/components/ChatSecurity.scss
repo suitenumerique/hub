@@ -178,6 +178,14 @@
     }
   }
 }
+.hub__security-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
 .hub__security-actions {
   display: flex;
   gap: 8px;
