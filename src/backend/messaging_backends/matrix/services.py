@@ -1,5 +1,6 @@
 import copy
 import datetime
+import enum
 import json
 import logging
 import re
@@ -12,23 +13,32 @@ from django.utils import timezone
 
 from lasuite.drf.models.choices import RoleChoices
 
-from core.models import WorkGroup, WorkGroupUserAccess
+from core.matrix.api.models import Address
+from core.models import User, WorkGroup, WorkGroupUserAccess
 
 from hub.configuration import (
     MatrixHomeserverConfig,
     MessagingBackendConfig,
     MessagingBackendKind,
 )
+from messaging_backends.matrix.client import RoomVisibility
 from messaging_backends.matrix.models import (
+    MatrixRoom,
     MatrixSyncState,
     MatrixUser,
-    MatrixWorkGroup,
 )
 
 from .client import MatrixClient, MatrixClientError
+from .specification import ThirdPartyIdentifierMedium
 
 logger = logging.getLogger(__name__)
 
+
+class PowerLevel(enum.IntEnum):
+    NONE = 0
+    MEMBER = 10
+    ADMIN = 100
+    SUPERADMIN = 150
 
 class MatrixServiceError(Exception):
     """A failure during Matrix service operations."""
@@ -44,9 +54,7 @@ class MatrixService:
     """Service class for interacting with a Matrix homeserver."""
 
     @classmethod
-    def from_hrid(
-        cls, hrid: str, *, backend_hrid: str | None = None
-    ) -> Self:
+    def from_hrid(cls, hrid: str, *, backend_hrid: str | None = None) -> Self:
         """Create a MatrixService instance from a homeserver HRID."""
         matrix_backends = {
             backend.hrid: {
@@ -55,19 +63,15 @@ class MatrixService:
             for backend in settings.MESSAGING_BACKEND_CONFIG
             if backend.kind is MessagingBackendKind.MATRIX
         }
-
-        if backend_hrid is None and len(matrix_backends) >= 2:
-            raise RuntimeError("Ambiguous Matrix messaging backend")
-
         if backend_hrid is None and len(matrix_backends) == 1:
-            homeservers = list(matrix_backends.values())[0]
-        else:
-            try:
-                homeservers = matrix_backends[backend_hrid]
-            except KeyError:
-                raise ValueError(
-                    f"Matrix messaging backend {backend_hrid!r} doesn't exists"
-                ) from None
+            backend_hrid = list(matrix_backends.keys())[0]
+
+        try:
+            homeservers = matrix_backends[backend_hrid]
+        except KeyError:
+            raise ValueError(
+                f"Matrix messaging backend {backend_hrid!r} doesn't exists"
+            ) from None
 
         try:
             homeserver_config = homeservers[hrid]
@@ -76,22 +80,127 @@ class MatrixService:
                 f"Matrix homeserver {hrid!r} for backend {backend_hrid!r} doesn't exists"
             ) from None
 
-        return cls(homeserver_config)
+        return cls(backend_hrid, homeserver_config)
 
-    def __init__(self, homeserver_config: MatrixHomeserverConfig):
+    def __init__(self, backend_hrid, homeserver_config: MatrixHomeserverConfig):
+        self.backend_hrid = backend_hrid
         self.config = homeserver_config
         self.client = MatrixClient(homeserver_config)
 
     def reconcile(self, workgroups: list[WorkGroup]):
-        # TODO: Reconcile WorkGroup.members with MatrixUser, which mean reconcile with the messaging backend
-        # TODO: Reconcile WorkGroup with MatrixWorkGroup, which mean reconcile with the messaging backend
-        pass
+        for workgroup in workgroups:
+            matrix_workgroup = self.reconcile_workgroup(workgroup)
 
-    def reconcile_user(self, user: MatrixUser):
-        pass
+    def _build_room_initial_state(self, workgroup: MatrixRoom) -> list[dict]:
+        """Build the initial room state for a Hub group room."""
 
-    def reconcile_workgroup(self, workgroup: MatrixWorkGroup):
-        pass
+        initial_state = [
+            {
+                "type": "fr.gouv.numerique.lasuite.workgroup.metadata",
+                "state_key": "",
+                "content": {
+                    "emoji": workgroup.emoji,
+                },
+            },
+            {
+                "type": "m.room.join_rules",
+                "state_key": "",
+                "content": {
+                    "join_rule": "invite",
+                },
+            },
+            {
+                "type": "m.room.history_visibility",
+                "state_key": "",
+                "content": {"history_visibility": "shared"},
+            },
+        ]
+        # TODO: Decide if we want to encrypt (or not) by default or if it's based on user choice.
+        # if workgroup.is_encrypted:
+        #     initial_state.append(
+        #         {
+        #             "type": "m.room.encryption",
+        #             "state_key": "",
+        #             "content": {
+        #                 # Default taken from https://spec.matrix.org/v1.20/client-server-api/#mroomencryption
+        #                 "algorithm": "m.megolm.v1.aes-sha2",
+        #                 "rotation_period_ms": 604800000,
+        #                 "rotation_period_msgs": 100
+        #             },
+        #         }
+        #     )
+        return initial_state
+
+    # def _create_room(self, workgroup: MatrixRoom) -> str:
+    #     response = self.client.create_room(
+    #         creation_content={
+    #             "m.federate": True,
+    #             "type": "fr.gouv.numerique.lasuite.workgroup",
+    #         },
+    #         initial_state=self._build_room_initial_state(workgroup),
+    #         is_direct=False,
+    #         room_name=workgroup.name,
+    #         power_level_content_override={
+    #             "users": {
+    #                 # FIXME: Compatibility for v1-v11 room,
+    #                 #  in v12 room the creator is given infinite PL and cannot be specified.
+    #                 # self.config.bot_mxid: PowerLevel.SUPERADMIN,
+    #             },
+    #             # No PL by default, everyone will be listed in "users" based on `WorkGroupUserAccess.role`.
+    #             "users_default": PowerLevel.NONE,
+    #             "events_default": PowerLevel.MEMBER,
+    #             "state_default": PowerLevel.ADMIN,  # TODO: Should we set it to SUPERADMIN then allow on case-by-case?
+    #             # TODO: Check if those actions are reserved for ADMIN or could be delegated
+    #             "invite": PowerLevel.ADMIN,
+    #             "kick": PowerLevel.ADMIN,
+    #             "ban": PowerLevel.ADMIN,
+    #             "redact": PowerLevel.ADMIN,
+    #             "events": {
+    #                 "m.room.name": PowerLevel.ADMIN,  # TODO: Probably not required because of "state_default"
+    #                 # This is deliberately reachable by the level-75 owner so an
+    #                 # upgrade made from any Matrix client reaches the AppService.
+    #                 # FIXME: Not sure about the comment, we probably don't want people to tombstone a room,
+    #                 #  especially since in v12 a room creator (so the user sending the tombstone) get infinite PL.
+    #                 "m.room.tombstone": PowerLevel.SUPERADMIN,
+    #                 "fr.gouv.numerique.lasuite.workgroup.metadata": PowerLevel.ADMIN,
+    #             },
+    #         },
+    #         preset="private_chat",
+    #         room_version="12",  # TODO: Check it works in all envs
+    #         topic=None,
+    #         visibility=RoomVisibility.PRIVATE,
+    #     )
+    #     return response["room_id"]
+
+    def _create_bare_room(self) -> str:
+        response = self.client.create_room(
+            creation_content={
+                "type": "fr.gouv.numerique.lasuite.workgroup",
+            },
+            is_direct=False,
+            preset="private_chat",
+            room_version="12",  # TODO: Check it works in all envs
+            topic=None,
+            visibility=RoomVisibility.PRIVATE,
+        )
+        return response["room_id"]
+
+    def reconcile_workgroup(self, workgroup: WorkGroup) -> MatrixRoom:
+        # Get the Matrix Room, or create it
+        room, _ = MatrixRoom.objects.get_or_create(
+            backend_hrid=self.backend_hrid,
+            workgroup=workgroup,
+            defaults={"matrix_identifier": self._create_bare_room},
+        )
+        # We need the members' Matrix User ID to compute the wanted state
+        self.reconcile_users(workgroup.members.all())
+
+        # TODO: Compute wanted state from DB
+        # TODO: Get room current state
+        # TODO: Diff wanted state with current state
+        # TODO: Bring to wanted state
+
+        return room
 
     # def _get_user_matrix_identifier(
     #     self, user: settings.AUTH_USER_MODEL, user_access_token: str
@@ -125,38 +234,52 @@ class MatrixService:
     #
     #     return mx_user.matrix_identifier
 
-    def get_or_create_control_room(self) -> Tuple[str, bool]:
-        """Ensure the control room exists and return its room ID."""
-        control_room_alias_id = self.client.resolve_room_alias(
-            self.config.control_room_alias,
-        )
-
-        if control_room_alias_id is None:
-            creation_data = self.client.create_room(
-                room_alias_name=self.config.control_room_alias_localpart,
-                is_direct=False,
-                creation_content={
-                    "m.federate": False,
-                    "type": "fr.gouv.lasuite.hub.control",
-                },
-                initial_state=[
-                    {
-                        "type": "m.room.join_rules",
-                        "state_key": "",
-                        "content": {"join_rule": "invite"},
-                    },
-                    {
-                        "type": "m.room.history_visibility",
-                        "state_key": "",
-                        "content": {"history_visibility": "joined"},
-                    },
-                ],
-                preset="private_chat",
+    def reconcile_users(self, users: list[User]):
+        user_by_key = {
+            Address(medium=ThirdPartyIdentifierMedium.EMAIL, address=user.email): user
+            for user in users
+        }
+        lookups = self.client.lookup(addresses=list(user_by_key.keys()))
+        for address, matrix_id in lookups.items():
+            # TODO: Only issue a query for the missing ones
+            MatrixUser.objects.get_or_create(
+                backend_hrid=self.backend_hrid,
+                user=user_by_key[address],
+                defaults={"matrix_identifier": matrix_id},
             )
 
-            return creation_data["room_id"], True
-
-        return control_room_alias_id, False
+    # def get_or_create_control_room(self) -> Tuple[str, bool]:
+    #     """Ensure the control room exists and return its room ID."""
+    #     control_room_alias_id = self.client.resolve_room_alias(
+    #         self.config.control_room_alias,
+    #     )
+    #
+    #     if control_room_alias_id is None:
+    #         creation_data = self.client.create_room(
+    #             room_alias_name=self.config.control_room_alias_localpart,
+    #             is_direct=False,
+    #             creation_content={
+    #                 "m.federate": False,
+    #                 "type": "fr.gouv.lasuite.hub.control",
+    #             },
+    #             initial_state=[
+    #                 {
+    #                     "type": "m.room.join_rules",
+    #                     "state_key": "",
+    #                     "content": {"join_rule": "invite"},
+    #                 },
+    #                 {
+    #                     "type": "m.room.history_visibility",
+    #                     "state_key": "",
+    #                     "content": {"history_visibility": "joined"},
+    #                 },
+    #             ],
+    #             preset="private_chat",
+    #         )
+    #
+    #         return creation_data["room_id"], True
+    #
+    #     return control_room_alias_id, False
 
     # def create_room_for_group(
     #     self,
@@ -235,7 +358,7 @@ class MatrixService:
     #         via=[self.config.server_name],
     #     )
     #
-    #     MatrixWorkGroup.objects.create(
+    #     MatrixRoom.objects.create(
     #         group=group,
     #         matrix_identifier=room_id,
     #         backend_hrid=self.config.hrid,
@@ -296,8 +419,6 @@ class MatrixService:
     #         )
     #     return initial_state
 
-
-
     @transaction.atomic
     def sync(self, since: Optional[str] = None):
         """Fetch the next sync batch for one homeserver and return the ``next_batch`` token.
@@ -316,7 +437,7 @@ class MatrixService:
             # Lock the row for this homeserver to prevent race conditions in concurrent syncs
             # (which should not happen in a single worker, but just in case)
             sync_state = MatrixSyncState.objects.select_for_update().get(
-                backend_hrid=self.config.hrid
+                homeserver_hrid=self.config.hrid
             )
         except MatrixSyncState.DoesNotExist:
             sync_state = None
@@ -336,7 +457,7 @@ class MatrixService:
         # Process data
         # TODO: Implement data processing logic
         # TODO: - Add user who accepted invitation to the Group object
-        # TODO: - Update MatrixWorkGroup (existing one if state changed, create new one) for Group
+        # TODO: - Update MatrixRoom (existing one if state changed, create new one) for Group
 
         # Update last sync token in the database
         if sync_state is None:

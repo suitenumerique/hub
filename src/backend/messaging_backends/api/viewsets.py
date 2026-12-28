@@ -29,7 +29,7 @@ class GroupViewSet(
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        """Create a new group using the Matrix backend."""
+        """Create a new workgroup in database and in the messaging backend."""
         serializer = GroupCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -40,18 +40,11 @@ class GroupViewSet(
         )
 
         # The group's creator is the first admin
-        WorkGroupUserAccess.objects.create(
-            workgroup=workgroup,
-            user=request.user,
-            role=RoleChoices.ADMIN,
-        )
+        workgroup.members.add(request.user, through_defaults={"role": RoleChoices.ADMIN})
         # Now we add invitees
         for invitee in serializer.validated_data["invitees"]:
-            WorkGroupUserAccess.objects.create(
-                workgroup=workgroup,
-                user=invitee,
-                role=RoleChoices.READER,  # TODO: Decide if we want READER or EDITOR by default
-            )
+            # TODO: Decide if we want READER or EDITOR by default
+            workgroup.members.add(invitee, through_defaults={"role": RoleChoices.READER})
 
         # TODO: This should be abstracted away.
         service = MatrixService.from_hrid(

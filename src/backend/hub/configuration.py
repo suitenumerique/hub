@@ -1,42 +1,16 @@
 """Hub specific configuration."""
 
 import enum
-from typing import List, Optional, Self
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from core.configuration.values import SecretJsonFileValue
 
-
-@enum.verify(enum.UNIQUE)
-class MatrixIdentifierKind(enum.StrEnum):
-    USER = "@"
-    ROOM = "!"
-    EVENT = "$"
-    ALIAS = "#"
-
-
-class MatrixIdentifier:
-    ON_SEPARATOR = ":"
-
-    def __init__(self, identifier: str):
-        self.identifier = identifier
-        self.kind = MatrixIdentifierKind(identifier[0])
-        self.localpart, self.domain = identifier[1:].rsplit(
-            self.ON_SEPARATOR, maxsplit=1
-        )
-
-    def __str__(self) -> str:
-        return self.identifier
-
-    @classmethod
-    def from_parts(
-        cls, *, kind: MatrixIdentifierKind, localpart: str, domain: str | None = None
-    ) -> Self:
-        return cls(
-            str(kind)
-            + cls.ON_SEPARATOR.join([localpart, domain or ""]).rstrip(cls.ON_SEPARATOR)
-        )
+from messaging_backends.matrix.specification import (
+    MatrixIdentifier,
+    MatrixIdentifierKind,
+)
 
 
 @enum.verify(enum.UNIQUE)

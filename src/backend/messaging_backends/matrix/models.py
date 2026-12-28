@@ -1,12 +1,12 @@
 """Matrix models used for data syncing."""
-
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseModel, User, WorkGroup
+from core.models import BaseModel, User, WorkGroup, WorkGroupUserAccess
 
 
-class MatrixResourceMixinModel(models.Model):
+class MatrixResourceBaseModel(BaseModel):
     backend_hrid = models.CharField()
     # TODO: Type to MatrixIdentifier()
     matrix_identifier = models.CharField(
@@ -17,27 +17,44 @@ class MatrixResourceMixinModel(models.Model):
     class Meta:
         abstract = True
         constraints = [
-            models.UniqueConstraint(
-                "backend_hrid", "matrix_identifier", name="unique_%(class)s_identifier_per_backend"
-            ),
+            # Matrix identifier are fully qualified, so they should be globally unique
+            models.UniqueConstraint("matrix_identifier", name="unique_%(class)s_identifier"),
         ]
 
 
-class MatrixUser(MatrixResourceMixinModel, User):
-    """Model to store the mapping between a Hub user and their Matrix account."""
+class MatrixUser(MatrixResourceBaseModel):
+    """Model to store the mapping between a Hub user and a Matrix User ID."""
 
-    class Meta(MatrixResourceMixinModel.Meta):
-        pass
+    user = models.ForeignKey(
+        to=User,
+        on_delete=models.CASCADE,
+        related_name="matrix",
+    )
+
+    class Meta(MatrixResourceBaseModel.Meta):
+        db_table = "hub_matrix_user"
+        constraints = [
+            models.UniqueConstraint("backend_hrid", "user", name="unique_%(class)s_per_backend")
+        ]
 
     def __str__(self):
         return f"{super().__str__()} - {self.matrix_identifier}"
 
 
-class MatrixWorkGroup(MatrixResourceMixinModel, WorkGroup):
-    """Model to store the mapping between a Hub group and its Matrix room."""
+class MatrixRoom(MatrixResourceBaseModel):
+    """Model to store the mapping between a Hub group and a Matrix Room ID."""
 
-    class Meta(MatrixResourceMixinModel.Meta):
-        pass
+    workgroup = models.ForeignKey(
+        to=WorkGroup,
+        on_delete=models.CASCADE,
+        related_name="matrix",
+    )
+
+    class Meta(MatrixResourceBaseModel.Meta):
+        db_table = "hub_matrix_workgroup"
+        constraints = [
+            models.UniqueConstraint("backend_hrid", "workgroup", name="unique_%(class)s_per_backend")
+        ]
 
     def __str__(self):
         return f"{super().__str__()} - {self.matrix_identifier}"
@@ -52,3 +69,6 @@ class MatrixSyncState(BaseModel):
         blank=True,
         verbose_name=_("Last sync token (aka `next_batch`)"),
     )
+
+    class Meta:
+        db_table = "hub_matrix_sync_state"

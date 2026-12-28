@@ -1,14 +1,16 @@
 """API contracts for Hub groups."""
+
 from rest_framework import serializers
 
-from core.models import WorkGroup
-
-from backend.core.models import User
+from core.models import User, WorkGroup
 
 
 class GroupCreateSerializer(serializers.ModelSerializer):
     """Group creation details."""
-    invitees = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True)
+
+    invitees = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), many=True
+    )
 
     class Meta:
         model = WorkGroup
@@ -23,7 +25,7 @@ class GroupCreateSerializer(serializers.ModelSerializer):
 #     """One active or historical Matrix room in the chain."""
 #
 #     class Meta:
-#         model = MatrixWorkGroup
+#         model = MatrixRoom
 #         fields = ("matrix_identifier", "state")
 
 

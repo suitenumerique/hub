@@ -11,7 +11,7 @@ class MatrixUserAdmin(admin.ModelAdmin):
 
     list_display = (
         "pk",
-        "sub",
+        "user__sub",
         "backend_hrid",
         "matrix_identifier",
         "created_at",
@@ -21,9 +21,9 @@ class MatrixUserAdmin(admin.ModelAdmin):
 
     search_fields = (
         "pk",
-        "sub",
-        "email",
-        "admin_email",
+        "user__sub",
+        "user__email",
+        "user__admin_email",
         "matrix_identifier",
     )
 
@@ -32,13 +32,13 @@ class MatrixUserAdmin(admin.ModelAdmin):
     ordering = ("-updated_at",)
 
 
-@admin.register(models.MatrixWorkGroup)
-class MatrixWorkGroupAdmin(admin.ModelAdmin):
-    """Admin configuration for MatrixWorkGroup model."""
+@admin.register(models.MatrixRoom)
+class MatrixRoomAdmin(admin.ModelAdmin):
+    """Admin configuration for MatrixRoom model."""
 
     list_display = (
         "pk",
-        "name",
+        "workgroup__name",
         "backend_hrid",
         "matrix_identifier",
         "created_at",
@@ -48,7 +48,7 @@ class MatrixWorkGroupAdmin(admin.ModelAdmin):
 
     search_fields = (
         "pk",
-        "name",
+        "workgroup__name",
         "matrix_identifier",
     )
 

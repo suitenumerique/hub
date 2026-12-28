@@ -1,9 +1,19 @@
+import base64
+import hashlib
 import json
 import logging
 from typing import Optional, Tuple
 from urllib.parse import quote
 
 import requests
+
+from core.matrix.api.models import (
+    Address,
+    IdentityHashDetailResponse,
+    IdentityLookupRequest,
+    IdentityLookupResponse,
+    MatrixIdentifier,
+)
 
 from hub.configuration import MatrixHomeserverConfig
 
@@ -64,37 +74,37 @@ class MatrixClient:
         """Construct the full URL for a given API path."""
         return self.homeserver_config.url.rstrip("/") + path
 
-    def resolve_room_alias(self, room_alias: str) -> Optional[str]:
-        """Resolve a local room alias to its opaque Matrix room id."""
-        encoded = quote(room_alias, safe="")
-        url = self.get_url(f"/_matrix/client/v3/directory/room/{encoded}")
-        try:
-            response = requests.get(
-                url,
-                headers={
-                    "Authorization": f"Bearer {self.homeserver_config.access_token}"
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-        if not response.ok:
-            if response.status_code != 404:
-                raise MatrixClientError(
-                    f"Matrix /directory/room failed ({self.homeserver_config.hrid}): "
-                    f"{response.status_code} {response.text[:200]}"
-                )
-            return None
-
-        try:
-            return response.json()["room_id"]
-        except (json.decoder.JSONDecodeError, KeyError) as error:
-            raise MatrixClientError(
-                f"Matrix /directory/room returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
+    # def resolve_room_alias(self, room_alias: str) -> Optional[str]:
+    #     """Resolve a local room alias to its opaque Matrix room id."""
+    #     encoded = quote(room_alias, safe="")
+    #     url = self.get_url(f"/_matrix/client/v3/directory/room/{encoded}")
+    #     try:
+    #         response = requests.get(
+    #             url,
+    #             headers={
+    #                 "Authorization": f"Bearer {self.homeserver_config.access_token}"
+    #             },
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         if response.status_code != 404:
+    #             raise MatrixClientError(
+    #                 f"Matrix /directory/room failed ({self.homeserver_config.hrid}): "
+    #                 f"{response.status_code} {response.text[:200]}"
+    #             )
+    #         return None
+    #
+    #     try:
+    #         return response.json()["room_id"]
+    #     except (json.decoder.JSONDecodeError, KeyError) as error:
+    #         raise MatrixClientError(
+    #             f"Matrix /directory/room returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
     def create_room(  # noqa: PLR0913, PLR0917
         self,
@@ -111,7 +121,7 @@ class MatrixClient:
         visibility: Optional[str] = None,
         auth_user: Optional[str] = None,
         auth_access_token: Optional[str] = None,
-    ):
+    ) -> dict:
         """
         Create a new room on the Matrix homeserver, as Hub bot user.
 
@@ -240,284 +250,307 @@ class MatrixClient:
                 f"Matrix /createRoom returned invalid response ({self.homeserver_config.hrid}): {error}"
             ) from error
 
-    def create_account(self, username: str) -> Tuple[str, bool]:
-        """
-        Register for an account on this homeserver.
-        """
-        try:
-            response = requests.post(
-                self.get_url("/_matrix/client/v3/register"),
-                params={"user_id": self.homeserver_config.application_service_bot_mxid},
-                json={"type": "m.login.application_service", "username": username},
-                headers={
-                    "Authorization": f"Bearer {self.homeserver_config.access_token}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
+    # def create_account(self, username: str) -> Tuple[str, bool]:
+    #     """
+    #     Register for an account on this homeserver.
+    #     """
+    #     try:
+    #         response = requests.post(
+    #             self.get_url("/_matrix/client/v3/register"),
+    #             params={"user_id": self.homeserver_config.application_service_bot_mxid},
+    #             json={"type": "m.login.application_service", "username": username},
+    #             headers={
+    #                 "Authorization": f"Bearer {self.homeserver_config.access_token}",
+    #                 "Content-Type": "application/json",
+    #             },
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         if response.status_code == 400:
+    #             error_data = response.json()
+    #             if error_data.get("errcode") == "M_USER_IN_USE":
+    #                 logger.warning(
+    #                     "Matrix /register failed (%s): user %s already in use",
+    #                     self.homeserver_config.hrid,
+    #                     username,
+    #                 )
+    #                 return f"@{username}:{self.homeserver_config.server_name}", False
+    #         raise MatrixClientError(
+    #             f"Matrix /register failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     return response.json()["user_id"], True
 
-        if not response.ok:
-            if response.status_code == 400:
-                error_data = response.json()
-                if error_data.get("errcode") == "M_USER_IN_USE":
-                    logger.warning(
-                        "Matrix /register failed (%s): user %s already in use",
-                        self.homeserver_config.hrid,
-                        username,
-                    )
-                    return f"@{username}:{self.homeserver_config.server_name}", False
-            raise MatrixClientError(
-                f"Matrix /register failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
+    # def join(
+    #     self,
+    #     room_id_or_alias: str,
+    #     *,
+    #     user_mxid: str,
+    #     user_access_token: str,
+    #     via: Optional[list[str]] = None,
+    # ) -> dict:
+    #     """Join a room as a Matrix user (token-based) or as AS bot impersonation."""
+    #     encoded = quote(room_id_or_alias, safe="")
+    #     params = {
+    #         "user_id": user_mxid,
+    #     }
+    #     if via:
+    #         params["via"] = via
+    #
+    #     try:
+    #         response = requests.post(
+    #             self.get_url(f"/_matrix/client/v3/join/{encoded}"),
+    #             params=params,
+    #             json={},
+    #             headers={
+    #                 "Authorization": f"Bearer {user_access_token}",
+    #                 "Content-Type": "application/json",
+    #             },
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         raise MatrixClientError(
+    #             f"Matrix /join failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     try:
+    #         return response.json()
+    #     except json.decoder.JSONDecodeError as error:
+    #         raise MatrixClientError(
+    #             f"Matrix /join returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
-        return response.json()["user_id"], True
+    # def sync_next_batch(self, since: Optional[str] = None):
+    #     """Fetch the next sync batch for one homeserver and return the ``next_batch`` token.
+    #
+    #     ``self.homeserver_config`` is one entry of
+    #     ``settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers``.
+    #     The request blocks server-side (long-polling) up to
+    #     ``self.homeserver_config.sync_timeout`` seconds and returns the new ``next_batch``
+    #     token (``since`` for the next call as soon as the server answers). A transient
+    #     HTTP failure raises :class:`MatrixSyncError`.
+    #
+    #     ref: https://spec.matrix.org/v1.19/client-server-api/#syncing
+    #     """
+    #     url = self.get_url("/_matrix/client/v3/sync")
+    #     params = {
+    #         "user_id": self.homeserver_config.bot_mxid,
+    #         "timeout": int(
+    #             self.homeserver_config.sync_timeout * 1000
+    #         ),  # in milliseconds
+    #         "org.matrix.msc4222.use_state_after": "true",
+    #         "filter": json.dumps(
+    #             SYNC_FILTER  # TODO: use ID of a filter created using the filter API
+    #         ),
+    #     }
+    #     if since:
+    #         params["since"] = since
+    #     try:
+    #         response = requests.get(
+    #             url,
+    #             params=params,
+    #             headers={
+    #                 "Authorization": f"Bearer {self.homeserver_config.access_token}"
+    #             },
+    #             timeout=self.homeserver_config.sync_timeout
+    #             + 1,  # XXX should be sync_timeout ?
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixSyncError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         raise MatrixSyncError(
+    #             f"Matrix /sync failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     try:
+    #         return response.json()
+    #     except json.decoder.JSONDecodeError as error:
+    #         raise MatrixSyncError(
+    #             f"Matrix /sync returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
-    def join(
-        self,
-        room_id_or_alias: str,
-        *,
-        user_mxid: str,
-        user_access_token: str,
-        via: Optional[list[str]] = None,
-    ) -> dict:
-        """Join a room as a Matrix user (token-based) or as AS bot impersonation."""
-        encoded = quote(room_id_or_alias, safe="")
-        params = {
-            "user_id": user_mxid,
-        }
-        if via:
-            params["via"] = via
+    # def whoami(self, user_access_token: str) -> str:
+    #     """
+    #     Resolve a user token without persisting or logging it.
+    #
+    #     user_access_token: The access token to validate and resolve.
+    #     Returns the user_id associated with the access token.
+    #     """
+    #     url = self.get_url("/_matrix/client/v3/account/whoami")
+    #
+    #     try:
+    #         response = requests.get(
+    #             url,
+    #             headers={"Authorization": f"Bearer {user_access_token}"},
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         raise MatrixClientError(
+    #             f"Matrix /whoami failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     try:
+    #         return response.json()["user_id"]
+    #     except (json.decoder.JSONDecodeError, KeyError) as error:
+    #         raise MatrixClientError(
+    #             f"Matrix /whoami returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
-        try:
-            response = requests.post(
-                self.get_url(f"/_matrix/client/v3/join/{encoded}"),
-                params=params,
-                json={},
-                headers={
-                    "Authorization": f"Bearer {user_access_token}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-        if not response.ok:
-            raise MatrixClientError(
-                f"Matrix /join failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
-
-        try:
-            return response.json()
-        except json.decoder.JSONDecodeError as error:
-            raise MatrixClientError(
-                f"Matrix /join returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-    def sync_next_batch(self, since: Optional[str] = None):
-        """Fetch the next sync batch for one homeserver and return the ``next_batch`` token.
-
-        ``self.homeserver_config`` is one entry of
-        ``settings.MESSAGING_BACKEND_CONFIG[*].matrix_homeservers``.
-        The request blocks server-side (long-polling) up to
-        ``self.homeserver_config.sync_timeout`` seconds and returns the new ``next_batch``
-        token (``since`` for the next call as soon as the server answers). A transient
-        HTTP failure raises :class:`MatrixSyncError`.
-
-        ref: https://spec.matrix.org/v1.19/client-server-api/#syncing
-        """
-        url = self.get_url("/_matrix/client/v3/sync")
-        params = {
-            "user_id": self.homeserver_config.bot_mxid,
-            "timeout": int(
-                self.homeserver_config.sync_timeout * 1000
-            ),  # in milliseconds
-            "org.matrix.msc4222.use_state_after": "true",
-            "filter": json.dumps(
-                SYNC_FILTER  # TODO: use ID of a filter created using the filter API
-            ),
-        }
-        if since:
-            params["since"] = since
-        try:
-            response = requests.get(
-                url,
-                params=params,
-                headers={
-                    "Authorization": f"Bearer {self.homeserver_config.access_token}"
-                },
-                timeout=self.homeserver_config.sync_timeout
-                + 1,  # XXX should be sync_timeout ?
-            )
-        except requests.RequestException as error:
-            raise MatrixSyncError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-        if not response.ok:
-            raise MatrixSyncError(
-                f"Matrix /sync failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
-
-        try:
-            return response.json()
-        except json.decoder.JSONDecodeError as error:
-            raise MatrixSyncError(
-                f"Matrix /sync returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-    def whoami(self, user_access_token: str) -> str:
-        """
-        Resolve a user token without persisting or logging it.
-
-        user_access_token: The access token to validate and resolve.
-        Returns the user_id associated with the access token.
-        """
-        url = self.get_url("/_matrix/client/v3/account/whoami")
-
-        try:
-            response = requests.get(
-                url,
-                headers={"Authorization": f"Bearer {user_access_token}"},
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-        if not response.ok:
-            raise MatrixClientError(
-                f"Matrix /whoami failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
-
-        try:
-            return response.json()["user_id"]
-        except (json.decoder.JSONDecodeError, KeyError) as error:
-            raise MatrixClientError(
-                f"Matrix /whoami returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-    def room_state(self, room_id: str, user_access_token: Optional[str] = None) -> list:
+    def room_state(self, room_id: str) -> list:
         """Read the current room state as the bot or an authenticated user."""
-        encoded = quote(room_id, safe="")
-        params = {}
-        if not user_access_token:
-            params["user_id"] = self.homeserver_config.bot_mxid
-        try:
-            response = requests.get(
-                self.get_url(f"/_matrix/client/v3/rooms/{encoded}/state"),
-                params=params,
-                headers={
-                    "Authorization": f"Bearer {user_access_token or self.homeserver_config.access_token}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
+        encoded_room_id = quote(room_id, safe="")
+        response = requests.get(
+            self.get_url(f"/_matrix/client/v3/rooms/{encoded_room_id}/state"),
+            headers={
+                "Authorization": f"Bearer {self.homeserver_config.access_token}",
+                "Content-Type": "application/json",
+            },
+            timeout=self.homeserver_config.timeout,
+        )
+        response.raise_for_status()
+        return response.json()  # TODO: Return a Pydantic Model
 
-        if not response.ok:
-            raise MatrixClientError(
-                f"Matrix /state failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
+    # def joined_members(
+    #     self, room_id: str, user_access_token: Optional[str] = None
+    # ) -> dict:
+    #     """Return the currently joined members of a room."""
+    #     encoded = quote(room_id, safe="")
+    #     params = {}
+    #     if not user_access_token:
+    #         params["user_id"] = self.homeserver_config.bot_mxid
+    #     try:
+    #         response = requests.get(
+    #             self.get_url(f"/_matrix/client/v3/rooms/{encoded}/joined_members"),
+    #             params=params,
+    #             headers={
+    #                 "Authorization": f"Bearer {user_access_token or self.homeserver_config.access_token}",
+    #                 "Content-Type": "application/json",
+    #             },
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         raise MatrixClientError(
+    #             f"Matrix /joined_members failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     try:
+    #         return response.json().get("joined", {})
+    #     except json.decoder.JSONDecodeError as error:
+    #         raise MatrixClientError(
+    #             f"Matrix /joined_members returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
-        try:
-            return response.json()
-        except json.decoder.JSONDecodeError as error:
-            raise MatrixClientError(
-                f"Matrix /state returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
+    # def send_state(
+    #     self,
+    #     room_id: str,
+    #     event_type: str,
+    #     content: dict,
+    #     user_access_token: Optional[str] = None,
+    # ) -> str:
+    #     """Send one empty-key state event and return its event id."""
+    #     encoded_room = quote(room_id, safe="")
+    #     encoded_type = quote(event_type, safe="")
+    #     params = {}
+    #     if not user_access_token:
+    #         params["user_id"] = self.homeserver_config.bot_mxid
+    #     try:
+    #         response = requests.put(
+    #             self.get_url(
+    #                 f"/_matrix/client/v3/rooms/{encoded_room}/state/{encoded_type}/"
+    #             ),
+    #             params=params,
+    #             json=content,
+    #             headers={
+    #                 "Authorization": f"Bearer {user_access_token or self.homeserver_config.access_token}",
+    #                 "Content-Type": "application/json",
+    #             },
+    #             timeout=self.homeserver_config.timeout,
+    #         )
+    #     except requests.RequestException as error:
+    #         raise MatrixClientError(
+    #             f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
+    #
+    #     if not response.ok:
+    #         raise MatrixClientError(
+    #             f"Matrix /state failed ({self.homeserver_config.hrid}): "
+    #             f"{response.status_code} {response.text[:200]}"
+    #         )
+    #
+    #     try:
+    #         return response.json().get("event_id", "")
+    #     except json.decoder.JSONDecodeError as error:
+    #         raise MatrixClientError(
+    #             f"Matrix /state returned invalid response ({self.homeserver_config.hrid}): {error}"
+    #         ) from error
 
-    def joined_members(
-        self, room_id: str, user_access_token: Optional[str] = None
-    ) -> dict:
-        """Return the currently joined members of a room."""
-        encoded = quote(room_id, safe="")
-        params = {}
-        if not user_access_token:
-            params["user_id"] = self.homeserver_config.bot_mxid
-        try:
-            response = requests.get(
-                self.get_url(f"/_matrix/client/v3/rooms/{encoded}/joined_members"),
-                params=params,
-                headers={
-                    "Authorization": f"Bearer {user_access_token or self.homeserver_config.access_token}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
+    def lookup(self, addresses: list[Address]) -> dict[Address, MatrixIdentifier | None]:
+        response = (requests.get(
+            self.get_url("/_matrix/identity/v2/hash_details"),
+            headers={
+                "Authorization": f"Bearer {self.homeserver_config.access_token}",
+                "Content-Type": "application/json",
+            },
+            timeout=self.homeserver_config.timeout,
+        ))
+        response.raise_for_status()
+        hash_detail = IdentityHashDetailResponse.model_validate_json(response.content)
 
-        if not response.ok:
-            raise MatrixClientError(
-                f"Matrix /joined_members failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
+        addresses_by_hashes = {
+            base64.urlsafe_b64encode(
+                hashlib.sha256(
+                    " ".join([address.address, address.medium.value, hash_detail.lookup_pepper]).encode(),
+                ).digest(),
+                # padded=False,  # FIXME: Python 3.15
+            ).rstrip(b"=").decode(): address
+            for address in addresses
+        }
 
-        try:
-            return response.json().get("joined", {})
-        except json.decoder.JSONDecodeError as error:
-            raise MatrixClientError(
-                f"Matrix /joined_members returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
+        response = requests.get(
+            self.get_url("/_matrix/identity/v2/lookup"),
+            json=IdentityLookupRequest(
+                addresses=list(addresses_by_hashes.keys()),
+                pepper=hash_detail.lookup_pepper,
+            ).model_dump_json(),
+            headers={
+                "Authorization": f"Bearer {self.homeserver_config.access_token}",
+                "Content-Type": "application/json",
+            },
+            timeout=self.homeserver_config.timeout,
+        )
+        response.raise_for_status()
+        lookup_response = IdentityLookupResponse.model_validate_json(response.content)
 
-    def send_state(
-        self,
-        room_id: str,
-        event_type: str,
-        content: dict,
-        user_access_token: Optional[str] = None,
-    ) -> str:
-        """Send one empty-key state event and return its event id."""
-        encoded_room = quote(room_id, safe="")
-        encoded_type = quote(event_type, safe="")
-        params = {}
-        if not user_access_token:
-            params["user_id"] = self.homeserver_config.bot_mxid
-        try:
-            response = requests.put(
-                self.get_url(
-                    f"/_matrix/client/v3/rooms/{encoded_room}/state/{encoded_type}/"
-                ),
-                params=params,
-                json=content,
-                headers={
-                    "Authorization": f"Bearer {user_access_token or self.homeserver_config.access_token}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.homeserver_config.timeout,
-            )
-        except requests.RequestException as error:
-            raise MatrixClientError(
-                f"Matrix homeserver unreachable ({self.homeserver_config.hrid}): {error}"
-            ) from error
-
-        if not response.ok:
-            raise MatrixClientError(
-                f"Matrix /state failed ({self.homeserver_config.hrid}): "
-                f"{response.status_code} {response.text[:200]}"
-            )
-
-        try:
-            return response.json().get("event_id", "")
-        except json.decoder.JSONDecodeError as error:
-            raise MatrixClientError(
-                f"Matrix /state returned invalid response ({self.homeserver_config.hrid}): {error}"
-            ) from error
+        results = {}
+        for address_hash, address in addresses_by_hashes.items():
+            matrix_id = lookup_response.mappings.get(address_hash)
+            results[address] = MatrixIdentifier(matrix_id) if matrix_id else None
+        return results
