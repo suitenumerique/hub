@@ -24,19 +24,37 @@ import {
 } from "@/features/drivers/security";
 import type { MatrixDriverSettings } from "./config";
 import { MatrixKeyBackup } from "./keyBackup";
-import { securityFailureReason, securitySendError } from "./securityErrors";
+import {
+  isServerUnavailable,
+  securityFailureReason,
+  securitySendError,
+} from "./securityErrors";
 import { suspectCryptoStorage } from "./storageFailure";
 
 const SECRET_WAIT_TIMEOUT = 60_000;
 const SERVER_CHECK_INTERVAL = 60_000;
-// Before an encrypted send, a local inspection older than this is redone.
-const SEND_INSPECTION_MAX_AGE = 30_000;
+// Before an encrypted send, a local trust reading older than this is redone.
+const SEND_TRUST_MAX_AGE = 30_000;
+
+type TrustReading = {
+  /** The `identityRevision` it was read at: a newer one supersedes it. */
+  revision: number;
+  verified: boolean;
+  haveSigningSecrets: boolean;
+};
 
 /** One controller per owned client. The SDK is the sole authority on trust. */
 export class MatrixSecurity {
   private snapshot: ChatSecuritySnapshot;
   private stopped = false;
   private inspection: Promise<void> | null = null;
+  /** The part of an inspection that sending depends on. */
+  private trustReading: Promise<TrustReading | null> | null = null;
+  private lastTrustReading = 0;
+  // Readings overlap: a send does not wait for the one of an inspection. The
+  // result of one that started later is never replaced by an older one.
+  private startedReadings = 0;
+  private publishedReading = 0;
   private inspectionRequested = false;
   private serverCheckRequested = true;
   private lastServerCheck = 0;
@@ -46,8 +64,8 @@ export class MatrixSecurity {
   private timer: ReturnType<typeof setInterval>;
   private identityRevision = 0;
   private identityReplaced = false;
-  // Once setup succeeds, a temporary backup outage must not disable sending.
-  // Losing identity trust clears this latch and requires setup checks again.
+  // Set once the device is verified and holds its signing secrets. Losing
+  // identity trust clears this latch and requires setup checks again.
   private operational = false;
   private restoreRequested = false;
   private restoring: Promise<void> | null = null;
@@ -240,7 +258,8 @@ export class MatrixSecurity {
         this.serverCheckRequested = false;
         this.lastInspection = Date.now();
         if (checkServer) this.lastServerCheck = Date.now();
-        await this.inspect(checkServer);
+        const trust = await this.readTrust(checkServer);
+        if (trust) await this.inspectBackup(checkServer, trust);
       }
     })();
     this.inspection = work;
@@ -260,12 +279,14 @@ export class MatrixSecurity {
       if (cause) throw securitySendError(cause);
       throw new ChatSecuritySendError("network");
     }
-    // SDK security events refresh the snapshot as they happen. A send waits for
-    // an inspection already running, and only re-inspects when the last one is
-    // old, so consecutive messages do not each pay a full inspection.
-    if (this.inspection) await this.inspection;
-    else if (Date.now() - this.lastInspection >= SEND_INSPECTION_MAX_AGE)
-      await this.refresh();
+    // SDK security events refresh the snapshot as they happen, so a device that
+    // can send only reads its local trust again when the last reading is old. As
+    // in Element, it never waits for the server checks of an inspection: a
+    // server that does not answer would hold the message without a word.
+    if (!this.snapshot.canSendEncrypted && this.trustReading)
+      await this.trustReading;
+    else if (Date.now() - this.lastTrustReading >= SEND_TRUST_MAX_AGE)
+      await this.readTrust(false);
     if (this.stopped) throw new ChatSecuritySendError("not-ready");
     if (this.inspectionFailure?.area === "trust")
       throw securitySendError(this.inspectionFailure.cause);
@@ -276,18 +297,41 @@ export class MatrixSecurity {
     }
   }
 
-  private async inspect(refreshServer: boolean): Promise<void> {
+  private async readTrust(
+    refreshServer: boolean,
+  ): Promise<TrustReading | null> {
+    const reading = this.track(this.inspectTrust(refreshServer));
+    this.trustReading = reading;
+    try {
+      return await reading;
+    } finally {
+      if (this.trustReading === reading) this.trustReading = null;
+    }
+  }
+
+  /** Publishes the trust of this device. `null` when it could not be read. */
+  private async inspectTrust(
+    refreshServer: boolean,
+  ): Promise<TrustReading | null> {
     const crypto = this.mx.getCrypto();
-    if (!crypto || !this.mx.isInitialSyncComplete()) return;
+    if (!crypto || !this.mx.isInitialSyncComplete()) return null;
     const userId = this.mx.getUserId()!;
     const deviceId = this.mx.getDeviceId()!;
-    let area: "trust" | "backup" = "trust";
     let revision = this.identityRevision;
+    let order = 0;
     try {
       // Refresh the public identity on startup/reconnect, not on every send. Local
       // trust reads below still run before each send and require no master secret.
-      if (refreshServer) await crypto.userHasCrossSigningKeys(userId, true);
-      if (this.stopped) return;
+      let serverFailure: { cause: unknown } | undefined;
+      try {
+        if (refreshServer) await crypto.userHasCrossSigningKeys(userId, true);
+      } catch (cause) {
+        if (!isServerUnavailable(cause)) throw cause;
+        serverFailure = { cause };
+      } finally {
+        order = ++this.startedReadings;
+      }
+      if (this.stopped) return null;
       revision = this.identityRevision;
       const [trust, device, secrets, devices] = await Promise.all([
         crypto.getUserVerificationStatus(userId),
@@ -295,25 +339,6 @@ export class MatrixSecurity {
         crypto.getCrossSigningStatus(),
         crypto.getUserDeviceInfo([userId]),
       ]);
-      if (this.stopped || revision !== this.identityRevision) return;
-      const verified =
-        trust.known &&
-        trust.isCrossSigningVerified() &&
-        !trust.needsUserApproval &&
-        !!device?.crossSigningVerified;
-      const haveSigningSecrets =
-        secrets.privateKeysCachedLocally.selfSigningKey &&
-        secrets.privateKeysCachedLocally.userSigningKey;
-      if (!verified) this.invalidateTrust();
-      else this.identityReplaced = false;
-      let deviceTrust: ChatSecuritySnapshot["trust"];
-      if (!trust.known) deviceTrust = "missing-identity";
-      else if (verified) deviceTrust = "verified";
-      else if (trust.needsUserApproval || this.identityReplaced)
-        deviceTrust = "changed";
-      else deviceTrust = "unverified";
-      const currentRevision = this.identityRevision;
-      revision = currentRevision;
       const candidates = [...(devices.get(userId)?.values() ?? [])].filter(
         (candidate) =>
           candidate.deviceId !== deviceId &&
@@ -330,19 +355,90 @@ export class MatrixSecurity {
           return !!status?.signedByOwner;
         }),
       );
-      if (this.stopped || currentRevision !== this.identityRevision) return;
+      if (this.stopped || revision !== this.identityRevision) return null;
+      const verified =
+        trust.known &&
+        trust.isCrossSigningVerified() &&
+        !trust.needsUserApproval &&
+        !!device?.crossSigningVerified;
+      // An outage does not undo a verification, and the next check retries. But
+      // a missing identity may only be one the server could not send.
+      if (serverFailure && !verified) throw serverFailure.cause;
+      const haveSigningSecrets =
+        secrets.privateKeysCachedLocally.selfSigningKey &&
+        secrets.privateKeysCachedLocally.userSigningKey;
+      if (order < this.publishedReading)
+        return { revision, verified, haveSigningSecrets };
+      // Nothing is awaited from here to the publication: a send never sees a
+      // lost trust that is still published as allowed.
+      if (!verified) this.invalidateTrust();
+      else this.identityReplaced = false;
+      let deviceTrust: ChatSecuritySnapshot["trust"];
+      if (!trust.known) deviceTrust = "missing-identity";
+      else if (verified) deviceTrust = "verified";
+      else if (trust.needsUserApproval || this.identityReplaced)
+        deviceTrust = "changed";
+      else deviceTrust = "unverified";
+      // SAS completion alone is insufficient for first use: signing secrets
+      // must have arrived. As in Element, the key backup never gates sending:
+      // it only serves history recovery, and the settings report its problems.
+      if (verified && haveSigningSecrets) this.operational = true;
+      // An outage lasts until the server answers, not until the next local read.
+      const isTrustIssueOver =
+        this.snapshot.issue?.area === "trust" &&
+        (refreshServer || this.inspectionFailure?.area === "trust");
+      if (this.inspectionFailure?.area === "trust")
+        this.inspectionFailure = undefined;
+      this.lastTrustReading = Date.now();
+      this.publishedReading = order;
       this.publish({
         referenceDeviceCount: referenceDevices.filter(Boolean).length,
         trust: deviceTrust,
         ...(haveSigningSecrets ? {} : { secrets: "waiting" as const }),
         canSendEncrypted: verified && this.operational,
+        ...(isTrustIssueOver ? { issue: undefined } : {}),
+        ...(serverFailure
+          ? {
+              issue: {
+                area: "trust",
+                reason: securityFailureReason(serverFailure.cause),
+              },
+            }
+          : {}),
       });
-      area = "backup";
+      return {
+        revision: this.identityRevision,
+        verified,
+        haveSigningSecrets,
+      };
+    } catch (cause) {
+      if (
+        this.stopped ||
+        revision !== this.identityRevision ||
+        order < this.publishedReading
+      )
+        return null;
+      this.publishedReading = order;
+      const issue = this.reportFailure("trust", cause);
+      this.publish({ issue, trust: "checking", canSendEncrypted: false });
+      return null;
+    }
+  }
+
+  /**
+   * Publishes the state of the backup. The trust may have been read again since
+   * the given reading: its result, its issue and `canSendEncrypted` stay as is.
+   */
+  private async inspectBackup(
+    refreshServer: boolean,
+    { revision, verified, haveSigningSecrets }: TrustReading,
+  ): Promise<void> {
+    try {
       const backup = await this.backup.inspect(refreshServer, () => {
-        if (this.stopped || this.identityRevision !== currentRevision)
+        if (this.stopped || this.identityRevision !== revision)
           throw new Error("Security inspection superseded");
       });
-      if (this.stopped || this.identityRevision !== currentRevision) return;
+      if (this.stopped || this.identityRevision !== revision) return;
       const version = backup.version;
       if (version !== this.snapshot.backupVersion) {
         this.restoreGeneration++;
@@ -353,42 +449,47 @@ export class MatrixSecurity {
         });
       }
       const matching = backup.matching;
-      // SAS completion alone is insufficient for first use: signing secrets
-      // must have arrived and new keys must reach the trusted backup. Its
-      // decryption key only serves history recovery, so it never gates sending:
-      // a backup replaced while this device was unverified is not re-shared.
-      const ready =
-        verified && haveSigningSecrets && !!version && backup.uploading;
-      if (ready) this.operational = true;
-      this.inspectionFailure = undefined;
+      // No other device will send a key for these: a stale one is not replaced,
+      // and there is none to send without a backup.
+      const noKeyExpected = ["stale-key", "missing"].includes(backup.state);
+      if (this.inspectionFailure?.area === "backup")
+        this.inspectionFailure = undefined;
       this.publish({
-        issue: undefined,
-        // A stale key is not awaited: no other device will send a new one.
+        ...(this.snapshot.issue?.area === "backup" ? { issue: undefined } : {}),
         secrets:
-          haveSigningSecrets && (matching || backup.state === "stale-key")
+          haveSigningSecrets && (matching || noKeyExpected)
             ? "ready"
             : "waiting",
         backupVersion: version,
         backup: backup.state,
-        canSendEncrypted: verified && this.operational,
       });
-      if (ready && matching && this.restoreRequested && !this.restoring)
-        this.restore(version!);
+      const canRestore =
+        verified && haveSigningSecrets && matching && backup.uploading;
+      if (canRestore && version && this.restoreRequested && !this.restoring)
+        this.restore(version);
     } catch (cause) {
       if (this.stopped || revision !== this.identityRevision) return;
-      this.inspectionFailure = { area, cause };
-      const issue = { area, reason: securityFailureReason(cause) };
-      // The crypto store answers most of the inspection: a failing one shows
-      // here as an unknown error, and would ask a verified device to set up
-      // encryption.
-      if (issue.reason === "storage" || issue.reason === "unknown")
-        suspectCryptoStorage(this.mx, "security-check");
-      if (area === "trust") {
-        this.publish({ issue, trust: "checking", canSendEncrypted: false });
-      } else {
-        this.publish({ issue, backup: "unavailable" });
-      }
+      this.publish({
+        ...(this.snapshot.issue?.area === "trust"
+          ? {}
+          : { issue: this.reportFailure("backup", cause) }),
+        backup: "unavailable",
+      });
     }
+  }
+
+  private reportFailure(
+    area: "trust" | "backup",
+    cause: unknown,
+  ): NonNullable<ChatSecuritySnapshot["issue"]> {
+    this.inspectionFailure = { area, cause };
+    const reason = securityFailureReason(cause);
+    // The crypto store answers most of the inspection: a failing one shows
+    // here as an unknown error, and would ask a verified device to set up
+    // encryption.
+    if (reason === "storage" || reason === "unknown")
+      suspectCryptoStorage(this.mx, "security-check");
+    return { area, reason };
   }
 
   private restore(version: string): void {

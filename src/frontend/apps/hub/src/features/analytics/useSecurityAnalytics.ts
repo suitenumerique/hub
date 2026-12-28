@@ -59,7 +59,11 @@ const readyHistory = (
   if (security.history === "complete" || security.history === "partial") {
     return security.history;
   }
-  return security.history === "error" || security.backup === "stale-key"
+  // A backup that is not trusted yet becomes usable with the key another device
+  // may still send.
+  return security.history === "error" ||
+    ["stale-key", "missing"].includes(security.backup) ||
+    (security.backup === "untrusted" && security.secrets === "delayed")
     ? "partial"
     : null;
 };
