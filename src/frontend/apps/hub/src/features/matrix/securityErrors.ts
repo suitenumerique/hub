@@ -27,7 +27,9 @@ export const securityFailureReason = (
     if ((error.httpStatus ?? 0) >= 500) return "network";
   }
   if (error instanceof Error) {
-    if (["TimeoutError", "NetworkError"].includes(error.name)) return "network";
+    // The SDK gives up on a request that lasts too long with an `AbortError`.
+    if (["TimeoutError", "NetworkError", "AbortError"].includes(error.name))
+      return "network";
     if (
       ["QuotaExceededError", "InvalidStateError", "UnknownError"].includes(
         error.name,
@@ -45,6 +47,10 @@ export const securityFailureReason = (
   }
   return "unknown";
 };
+
+/** The server gave no answer for now, which says nothing of this device. */
+export const isServerUnavailable = (error: unknown): boolean =>
+  ["network", "rate-limited"].includes(securityFailureReason(error));
 
 export const securitySendError = (cause: unknown): ChatSecuritySendError => {
   if (cause instanceof ChatSecuritySendError) return cause;

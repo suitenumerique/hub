@@ -51,6 +51,9 @@ and this project adheres to
 - 🐛(frontend) Load every reply of a long thread, as Element does. After the
   computer slept, or when the first load of the thread failed or was slow, its
   older replies could no longer be reached. #198
+- 🐛(frontend) Let a verified device send messages when its key backup is
+  missing, not trusted or cannot be checked, or when the server does not
+  answer the checks of the device, as Element does. #199
 
 ### Security
 

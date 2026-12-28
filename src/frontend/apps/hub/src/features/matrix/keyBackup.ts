@@ -4,11 +4,30 @@ import { ClientPrefix, MatrixError, Method } from "matrix-js-sdk/lib/http-api";
 
 import type { ChatSecuritySnapshot } from "@/features/drivers/security";
 
+// Without a limit, a server that never answers would hold every later check.
+const BACKUP_REQUEST_TIMEOUT = 20_000;
+
+/** Stops waiting for a request of the SDK, which takes no time limit. */
+const withTimeout = async <T>(request: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException("No answer in time", "TimeoutError")),
+      BACKUP_REQUEST_TIMEOUT,
+    );
+  });
+  try {
+    return await Promise.race([request, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 type BackupInspection = {
   version?: string;
   state: ChatSecuritySnapshot["backup"];
   matching: boolean;
-  /** New room keys of this device are uploaded to the trusted backup. */
+  /** New room keys of this device are uploaded to the backup. */
   uploading: boolean;
 };
 
@@ -46,10 +65,13 @@ export class MatrixKeyBackup {
     assertCurrent();
     let active = await crypto.getActiveSessionBackupVersion();
     assertCurrent();
+    // Like the SDK: signed by a trusted key, or matching the decryption key that
+    // this device holds.
+    const usable = trust.trusted || trust.matchesDecryptionKey;
     // Activation can query the server too. Keep it on the explicit server-check
     // path so an unavailable backup does not add a network retry to every send.
-    if (refreshServer && trust.trusted && active !== version) {
-      const enabled = await crypto.checkKeyBackupAndEnable();
+    if (refreshServer && usable && active !== version) {
+      const enabled = await withTimeout(crypto.checkKeyBackupAndEnable());
       assertCurrent();
       // In SDK 41.6 this API also returns null on network failure. It cannot
       // establish absence, nor can a concurrent version change certify our read.
@@ -58,7 +80,7 @@ export class MatrixKeyBackup {
       active = await crypto.getActiveSessionBackupVersion();
     }
     let state: BackupInspection["state"] = "unavailable";
-    if (!trust.trusted) state = "untrusted";
+    if (!usable) state = "untrusted";
     else if (!trust.matchesDecryptionKey) {
       // The SDK asks other devices for a backup key only when none is stored:
       // a key left from a replaced backup prevents requesting the new one.
@@ -69,8 +91,8 @@ export class MatrixKeyBackup {
     return {
       version,
       state,
-      matching: trust.trusted && trust.matchesDecryptionKey,
-      uploading: trust.trusted && active === version,
+      matching: trust.matchesDecryptionKey,
+      uploading: usable && active === version,
     };
   }
 
@@ -83,7 +105,10 @@ export class MatrixKeyBackup {
         "/room_keys/version",
         undefined,
         undefined,
-        { prefix: ClientPrefix.V3 },
+        {
+          prefix: ClientPrefix.V3,
+          localTimeoutMs: BACKUP_REQUEST_TIMEOUT,
+        },
       );
     } catch (error) {
       if (error instanceof MatrixError && error.errcode === "M_NOT_FOUND")
