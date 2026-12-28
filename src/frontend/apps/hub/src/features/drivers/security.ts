@@ -15,10 +15,12 @@ export type ChatSecuritySnapshot = {
   /**
    * `stale-key`: this device only holds the key of a replaced backup. New keys
    * are still backed up, but history cannot be recovered on this device.
+   * `disabled`: the person turned the backup off, so nothing needs fixing.
    */
   backup:
     | "checking"
     | "missing"
+    | "disabled"
     | "untrusted"
     | "waiting-key"
     | "stale-key"

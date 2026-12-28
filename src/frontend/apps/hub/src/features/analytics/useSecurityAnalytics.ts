@@ -62,7 +62,7 @@ const readyHistory = (
   // A backup that is not trusted yet becomes usable with the key another device
   // may still send.
   return security.history === "error" ||
-    ["stale-key", "missing"].includes(security.backup) ||
+    ["stale-key", "missing", "disabled"].includes(security.backup) ||
     (security.backup === "untrusted" && security.secrets === "delayed")
     ? "partial"
     : null;
