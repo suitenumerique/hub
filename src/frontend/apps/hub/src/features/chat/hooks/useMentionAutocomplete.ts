@@ -27,7 +27,6 @@ type UseMentionAutocompleteOptions = {
     start: number,
     end: number,
     mention: { userId: string; name: string },
-    suffix: string,
   ) => void;
   disabled: boolean;
 };
@@ -81,12 +80,10 @@ export const useMentionAutocomplete = ({
         end += 1;
       }
       close();
-      insertMention(
-        trigger.start,
-        end,
-        { userId: item.id, name: item.rawName.replace(/\s+/g, " ").trim() },
-        trigger.start === 0 ? ": " : " ",
-      );
+      insertMention(trigger.start, end, {
+        userId: item.id,
+        name: item.rawName.replace(/\s+/g, " ").trim(),
+      });
     },
     [close, draftRef, inputRef, insertMention, trigger],
   );

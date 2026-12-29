@@ -42,6 +42,7 @@ and this project adheres to
 
 - 💄(frontend) Show who is mentioned with their avatar, in the messages and in
   the one being written, and highlight one's own mentions. #177
+- 💄(frontend) No longer add a colon after a mention that starts a message. #177
 - 💄(frontend) Rename the "General" tab of the settings to "Appearance". #177
 - 💄(frontend) Keep the name of a section in view while its chats scroll under
   it. #177

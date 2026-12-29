@@ -199,13 +199,12 @@ export const useComposerDraft = (
     [removeRoomLeftover, setDraft],
   );
 
-  /** Writes a mention of `userId` over `start`–`end`, then `suffix`. */
+  /** Writes a mention of `userId` over `start`–`end`, then a space. */
   const insertMention = useCallback(
     (
       start: number,
       end: number,
       { userId, name }: { userId: string; name: string },
-      suffix: string,
     ) => {
       const text = `${AVATAR_ROOM}${name}`;
       pendingMentionRef.current = {
@@ -214,7 +213,7 @@ export const useComposerDraft = (
         userId,
         name,
       };
-      replaceRange(start, end, `${text}${suffix}`);
+      replaceRange(start, end, `${text} `);
     },
     [replaceRange],
   );
