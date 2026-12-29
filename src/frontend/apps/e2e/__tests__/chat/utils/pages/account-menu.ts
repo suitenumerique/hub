@@ -11,13 +11,26 @@ export class AccountMenu {
   }
 
   /** Opens the "Settings" dialog on one of its tabs. */
-  async openSettings(tab: "Appearance" | "Encryption"): Promise<void> {
+  async openSettings(tab: "Appearance" | "Encryption"): Promise<Locator> {
     await this.trigger.click();
     await this.menu.getByRole("button", { name: "App settings" }).click();
-    await this.page
-      .getByRole("dialog", { name: "Settings" })
-      .getByRole("tab", { name: tab })
-      .click();
+    const dialog = this.page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("tab", { name: tab }).click();
+    return dialog;
+  }
+
+  /** Lists direct chats and groups apart, or together. */
+  async setDirectChatsApart(isApart: boolean): Promise<void> {
+    const dialog = await this.openSettings("Appearance");
+    const toggle = dialog.getByRole("checkbox", {
+      name: "Show direct chats and groups separately",
+    });
+    await expect(toggle).toBeChecked({ checked: !isApart });
+    // Its label covers the switch itself.
+    await dialog.getByText("Show direct chats and groups separately").click();
+    await expect(toggle).toBeChecked({ checked: isApart });
+    await this.page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   }
 
   /** Changes the language of the Hub, by its name in that language. */

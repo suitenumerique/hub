@@ -114,7 +114,7 @@ test.describe("Links pasted in the composer", () => {
       const [firstName] = bob.displayName.split(" ");
       await composer.field.fill("Read ");
       await composer.mention(firstName, bob.displayName);
-      await expect(composer.field).toHaveValue(`Read ${bob.displayName} `);
+      await composer.expectText(`Read ${bob.displayName} `);
       await composer.field.press("End");
       await composer.field.press("ArrowLeft");
       await composer.selectBeforeCaret(bob.displayName);

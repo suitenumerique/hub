@@ -46,6 +46,18 @@ test.describe("New conversations", () => {
       await aliceChat.timeline.expectMessageOnce(reply);
     });
 
+    await test.step("Element and Tchap list it among the people", async () => {
+      const pairs = [
+        { person: alice, other: bob },
+        { person: bob, other: alice },
+      ];
+      for (const { person, other } of pairs) {
+        await expect
+          .poll(() => person.api.accountData("m.direct"))
+          .toEqual({ [other.userId]: [roomId] });
+      }
+    });
+
     await test.step("an encrypted file goes each way", async () => {
       const notes = testTextFile(`notes-${uniqueId()}`);
       await aliceChat.composer.attach([notes]);

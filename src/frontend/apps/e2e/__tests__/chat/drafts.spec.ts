@@ -150,14 +150,17 @@ test.describe("Composer drafts", () => {
     const chat = await hub.open(alice);
     await chat.openConversation(bob.displayName);
     await chat.composer.mention(firstName, bob.displayName);
-    await expect(chat.composer.draftMention).toHaveText(bob.displayName);
+    await chat.composer.expectMention(bob.displayName);
     await chat.composer.field.press("End");
-    await chat.composer.field.pressSequentially(uniqueText("look"));
-    const text = await chat.composer.field.inputValue();
+    const look = uniqueText("look");
+    await chat.composer.field.pressSequentially(look);
+    // Only a space follows the name, at the start of a message too.
+    const text = `${bob.displayName} ${look}`;
+    await chat.composer.expectText(text);
 
     await chat.reload();
-    await expect(chat.composer.field).toHaveValue(text);
-    await expect(chat.composer.draftMention).toHaveText(bob.displayName);
+    await chat.composer.expectText(text);
+    await chat.composer.expectMention(bob.displayName);
 
     await chat.composer.sendDraft();
     const received = await bob.api.waitForText(roomId, text);

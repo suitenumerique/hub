@@ -1,10 +1,13 @@
 import { expect, Locator } from "@playwright/test";
 
 import type { TestFile } from "../files";
-import { escapeRegExp, startingWith } from "../text";
+import { endingWith, escapeRegExp, startingWith } from "../text";
 
 export const BLOCKED_PLACEHOLDER =
   "Verify encryption before sending a message.";
+
+/** Blanks the field holds before a mentioned name, where its avatar shows. */
+const AVATAR_ROOM = /[\u2007\u202f]/g;
 
 /**
  * A message composer: the conversation one ("Message") or a thread one
@@ -168,6 +171,21 @@ export class Composer {
     });
     await expect(option).toBeVisible();
     await option.click();
+  }
+
+  /** The field reads as `text`, the names of its mentions alone. */
+  async expectText(text: string): Promise<void> {
+    await expect
+      .poll(async () =>
+        (await this.field.inputValue()).replace(AVATAR_ROOM, ""),
+      )
+      .toBe(text);
+  }
+
+  /** The field shows one mention: this person's, behind their initials. */
+  async expectMention(displayName: string): Promise<void> {
+    await expect(this.draftMention).toHaveCount(1);
+    await expect(this.draftMention).toHaveText(endingWith(displayName));
   }
 
   async expectBlocked(): Promise<void> {

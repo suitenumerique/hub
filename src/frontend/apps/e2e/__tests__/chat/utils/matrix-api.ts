@@ -15,6 +15,9 @@ export type MatrixEvent = {
   unsigned?: Record<string, unknown>;
 };
 
+/** A tag of a room; `order` places the room among the others of the tag. */
+export type RoomTag = { order?: number };
+
 /** One push rule, as the client-server API returns it. */
 export type PushRule = {
   rule_id: string;
@@ -155,14 +158,57 @@ export class MatrixApi {
 
   /** Records the room in `m.direct`, as clients do for a direct chat. */
   async markDirect(otherUserId: string, roomId: string): Promise<void> {
-    const path = `/_matrix/client/v3/user/${encodeURIComponent(this.userId)}/account_data/m.direct`;
-    const current = await this.request<Record<string, string[]>>(
-      "GET",
-      path,
-    ).catch(() => ({}) as Record<string, string[]>);
+    const current = ((await this.accountData("m.direct")) ?? {}) as Record<
+      string,
+      string[]
+    >;
     const rooms = new Set([...(current[otherUserId] ?? []), roomId]);
-    await this.request("PUT", path, {
-      body: { ...current, [otherUserId]: Array.from(rooms) },
+    await this.setAccountData("m.direct", {
+      ...current,
+      [otherUserId]: Array.from(rooms),
+    });
+  }
+
+  private userPath(path: string): string {
+    return `/_matrix/client/v3/user/${encodeURIComponent(this.userId)}/${path}`;
+  }
+
+  /** This person's account data, or `null` when never set. */
+  async accountData(type: string): Promise<Record<string, unknown> | null> {
+    return this.request("GET", this.userPath(`account_data/${type}`)).catch(
+      (error: Error) => {
+        if (error.message.includes("→ 404")) return null;
+        throw error;
+      },
+    );
+  }
+
+  /** Sets account data, as another client of this person does. */
+  async setAccountData(
+    type: string,
+    content: Record<string, unknown>,
+  ): Promise<void> {
+    await this.request("PUT", this.userPath(`account_data/${type}`), {
+      body: content,
+    });
+  }
+
+  /** The tags this person has on a room, which put it in a section. */
+  async roomTags(roomId: string): Promise<Record<string, RoomTag>> {
+    const { tags } = await this.request<{ tags: Record<string, RoomTag> }>(
+      "GET",
+      this.userPath(`rooms/${roomId}/tags`),
+    );
+    return tags;
+  }
+
+  async setRoomTag(
+    roomId: string,
+    tag: string,
+    content: RoomTag = {},
+  ): Promise<void> {
+    await this.request("PUT", this.userPath(`rooms/${roomId}/tags/${tag}`), {
+      body: content,
     });
   }
 

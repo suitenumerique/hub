@@ -8,3 +8,7 @@ export const exactly = (value: string): RegExp =>
 /** Matches text starting with `value`. */
 export const startingWith = (value: string): RegExp =>
   new RegExp(`^${escapeRegExp(value)}`);
+
+/** Matches text ending with `value`. */
+export const endingWith = (value: string): RegExp =>
+  new RegExp(`${escapeRegExp(value)}$`);
