@@ -233,6 +233,7 @@ import {
   withSectionName,
   withSectionOrder,
 } from "./matrixChatSections";
+import { withDirectMessage } from "./matrixDirectMessages";
 import {
   isMarkedUnreadRoom,
   lastRoomVisit,
@@ -650,6 +651,7 @@ export class MatrixDriver extends Driver {
   private pendingPlaces = new Map<string, PendingRoomPlace>();
   /** Changes of the sections, one after the other: each reads the last one. */
   private organisationWrites = noOrganisationWrites();
+  private lastDirectMessageWrite: Promise<unknown> = Promise.resolve();
   /** The conversation being visited: its threads count as seen meanwhile. */
   private visitedChatId: string | null = null;
   /**
@@ -980,6 +982,30 @@ export class MatrixDriver extends Driver {
   }
 
   /**
+   * Lists the room among the people in Element and Tchap, which do the same
+   * when they create or join one. Not awaited: the SDK resolves with the /sync
+   * echo, and a failure is no reason to block the conversation. One at a time,
+   * as each write replaces the whole list.
+   */
+  private markDirectMessage(
+    mx: MatrixClient,
+    roomId: string,
+    userId: string,
+  ): void {
+    const { signal } = this.clientAbort;
+    this.lastDirectMessageWrite = this.lastDirectMessageWrite
+      .then(async () => {
+        await waitForNetworkSync(mx, signal);
+        const content = await mx.getAccountDataFromServer(EventType.Direct);
+        await mx.setAccountData(
+          EventType.Direct,
+          withDirectMessage(content ?? {}, roomId, userId),
+        );
+      })
+      .catch(() => {});
+  }
+
+  /**
    * Writes the stable `m.marked_unread` room account data, as Tchap does
    * (`setMarkedUnreadState`). The /sync echo emits `unread:changed`.
    */
@@ -1252,6 +1278,9 @@ export class MatrixDriver extends Driver {
     await this.startAtAllMessages(mx, roomId);
 
     const room = await this.waitForRoom(mx, roomId);
+    if (isDirect) {
+      this.markDirectMessage(mx, roomId, participantIds[0]);
+    }
     if (room) {
       await this.waitForParticipants(mx, room, participantIds);
       await this.prepareRoom(mx, room);
@@ -1430,7 +1459,11 @@ export class MatrixDriver extends Driver {
    */
   async acceptChatInvitation(chatId: string): Promise<LocalChat> {
     const mx = this.requireClient("acceptChatInvitation");
+    const directInviterId = mx.getRoom(chatId)?.getDMInviter();
     await mx.joinRoom(chatId);
+    if (directInviterId) {
+      this.markDirectMessage(mx, chatId, directInviterId);
+    }
     await this.startAtAllMessages(mx, chatId);
     // Drop the cached joined set so the conversation's first `getChatMessages`
     // re-reads `/joined_rooms` and sees the room as joined (it isn't in the
@@ -5083,6 +5116,7 @@ export class MatrixDriver extends Driver {
     this.pendingVisits.clear();
     this.pendingPlaces.clear();
     this.organisationWrites = noOrganisationWrites();
+    this.lastDirectMessageWrite = Promise.resolve();
     this.visitedChatId = null;
   }
 
