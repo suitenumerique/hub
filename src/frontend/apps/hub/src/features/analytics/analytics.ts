@@ -98,6 +98,7 @@ type AnalyticsEvents = {
       | "chat_list_more_button"
       | "chat_list_right_click";
   };
+  "chat-list:filter-used": { filter: "unread" };
   chat_notification_level_changed: {
     previous_level?: ChatNotificationLevel;
     level: ChatEffectiveNotificationLevel;

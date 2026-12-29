@@ -17,8 +17,10 @@ import {
   ChatMessageAuthor,
   ChatMessagesPage,
   ChatMembers,
+  ChatOrganisation,
   ChatQuotedMessage,
   ChatReaction,
+  ChatSection,
   ChatThread,
   ChatThreadDetail,
   ChatThreadMutationResult,
@@ -26,9 +28,9 @@ import {
   ChatUnread,
   ChatUser,
   LocalChat,
-  LocalChatSections,
   User,
 } from "./types";
+import { DEFAULT_CHAT_ORGANISATION } from "./chatSections";
 import {
   EMPTY_SECURITY,
   type ChatSecurityCommand,
@@ -99,6 +101,13 @@ export type ToggleChatThreadReactionParams = {
   messageId: string;
   /** Native emoji character to toggle for the current user. */
   emoji: string;
+};
+
+export type SetChatSectionParams = Pick<
+  LocalChat,
+  "sectionId" | "sectionOrder"
+> & {
+  chatId: string;
 };
 
 export type MarkChatThreadReadParams = {
@@ -385,7 +394,9 @@ export type ChatEvent =
   | { type: "members:changed"; chatId: string }
   | { type: "tags:changed"; chatId: string }
   | { type: "notification-level:changed"; chatId: string }
-  | { type: "chats:changed" };
+  | { type: "chats:changed" }
+  /** The user's sections, from this session or another client. */
+  | { type: "sections:changed" };
 
 export type ChatEventListener = (event: ChatEvent) => void;
 
@@ -442,12 +453,14 @@ export abstract class Driver {
   readonly supportsConversationCreation: boolean = false;
   /** Whether each conversation can have its own notification level. */
   readonly supportsNotificationLevels: boolean = false;
+  /** Whether the user can make sections of their own, besides Favourites. */
+  readonly supportsChatSections: boolean = false;
 
   constructor(accountId: AccountId = "default") {
     this.accountId = accountId;
   }
 
-  abstract getChats(options?: DriverReadOptions): Promise<LocalChatSections>;
+  abstract getChats(options?: DriverReadOptions): Promise<LocalChat[]>;
   /** People available when composing a new chat. */
   abstract getChatUsers(filters?: ChatUserFilters): Promise<ChatUser[]>;
   /** Joined members and pending invitees of one conversation. */
@@ -518,8 +531,39 @@ export abstract class Driver {
   /** Initial per-conversation read state; live changes use `unread:changed`. */
   abstract getUnread(): Promise<Record<string, ChatUnread>>;
 
-  /** Sets the current user's favourite tag for one conversation. */
-  abstract setChatFavourite(chatId: string, favourite: boolean): Promise<void>;
+  /**
+   * Puts one conversation in a personal section, and in no other, or back in
+   * the default lists. Without an order it has no place of its own there.
+   */
+  abstract setChatSection(params: SetChatSectionParams): Promise<void>;
+
+  /** The user's sections; live changes use `sections:changed`. */
+  async getChatOrganisation(): Promise<ChatOrganisation> {
+    return DEFAULT_CHAT_ORGANISATION;
+  }
+  /** Adds a section before the others, just below Favourites. */
+  async createChatSection(_name: string): Promise<ChatSection> {
+    void _name;
+    throw new Error("Chat sections are not supported by this driver.");
+  }
+  async renameChatSection(_section: ChatSection): Promise<void> {
+    void _section;
+    throw new Error("Chat sections are not supported by this driver.");
+  }
+  async reorderChatSections(_sectionIds: string[]): Promise<void> {
+    void _sectionIds;
+    throw new Error("Chat sections are not supported by this driver.");
+  }
+  /** Its conversations go back to the default lists. */
+  async deleteChatSection(_sectionId: string): Promise<void> {
+    void _sectionId;
+    throw new Error("Chat sections are not supported by this driver.");
+  }
+  /** Lists direct chats and groups apart, on every device of the account. */
+  async setSplitOtherChats(_split: boolean): Promise<void> {
+    void _split;
+    throw new Error("Chat sections are not supported by this driver.");
+  }
 
   /**
    * Gives one conversation a notification level of its own. It cannot go back

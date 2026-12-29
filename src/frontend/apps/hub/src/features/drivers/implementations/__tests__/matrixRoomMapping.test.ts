@@ -7,10 +7,8 @@ import {
 } from "matrix-js-sdk/lib/matrix";
 import { describe, expect, it } from "vitest";
 
-import {
-  matrixJoinedRoomToLocalChat,
-  MATRIX_FAVOURITE_TAG,
-} from "../matrixRoomMapping";
+import { matrixJoinedRoomToLocalChat } from "../matrixRoomMapping";
+import { MATRIX_FAVOURITE_TAG } from "../matrixChatSections";
 
 const ROOM_ID = "!room:localhost";
 const SELF_ID = "@me:localhost";
@@ -76,7 +74,7 @@ describe("matrixJoinedRoomToLocalChat", () => {
   it("maps m.favourite to the favourites section", () => {
     const room = fakeRoom({ tags: { [MATRIX_FAVOURITE_TAG]: {} } });
 
-    expect(matrixJoinedRoomToLocalChat(room, SELF_ID).section).toBe(
+    expect(matrixJoinedRoomToLocalChat(room, SELF_ID).sectionId).toBe(
       "favourites",
     );
   });

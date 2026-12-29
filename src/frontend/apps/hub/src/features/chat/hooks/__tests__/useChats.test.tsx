@@ -5,26 +5,24 @@ import { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DriverEntry } from "@/features/drivers/DriverRegistry";
-import type { LocalChatSections } from "@/features/drivers/types";
+import type { LocalChat } from "@/features/drivers/types";
 
 import { useChats } from "../useChats";
 
-const localSections = (name: string): LocalChatSections => ({
-  favourites: [],
-  all: [
-    {
-      id: "same-chat-id",
-      name,
-      section: "all",
-      kind: "group",
-      participantIds: [],
-      visual: { kind: "initials" },
-    },
-  ],
-});
+const localChats = (name: string): LocalChat[] => [
+  {
+    id: "same-chat-id",
+    name,
+    sectionId: null,
+    kind: "group",
+    isDirectMessage: false,
+    participantIds: [],
+    visual: { kind: "initials" },
+  },
+];
 
-const getChatsA = vi.fn(() => Promise.resolve(localSections("Account A room")));
-const getChatsB = vi.fn(() => Promise.resolve(localSections("Account B room")));
+const getChatsA = vi.fn(() => Promise.resolve(localChats("Account A room")));
+const getChatsB = vi.fn(() => Promise.resolve(localChats("Account B room")));
 
 const entries: DriverEntry[] = [
   {
@@ -77,16 +75,16 @@ describe("useChats", () => {
       wrapper: wrapper(queryClient),
     });
 
-    await waitFor(() => expect(result.current.all).toHaveLength(2));
+    await waitFor(() => expect(result.current.chats).toHaveLength(2));
 
-    expect(result.current.all.map((chat) => chat.ref)).toEqual([
+    expect(result.current.chats.map((chat) => chat.ref)).toEqual([
       { accountId: "account-a", chatId: "same-chat-id" },
       { accountId: "account-b", chatId: "same-chat-id" },
     ]);
-    expect(result.current.byAccount.get("account-a")?.all[0].name).toBe(
+    expect(result.current.byAccount.get("account-a")?.[0].name).toBe(
       "Account A room",
     );
-    expect(result.current.byAccount.get("account-b")?.all[0].name).toBe(
+    expect(result.current.byAccount.get("account-b")?.[0].name).toBe(
       "Account B room",
     );
   });

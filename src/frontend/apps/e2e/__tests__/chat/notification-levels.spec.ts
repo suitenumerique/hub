@@ -387,12 +387,19 @@ test.describe("Notification levels", () => {
       await chat.leftPanel.expectRead(otherName);
     });
 
-    await test.step("Mark as unread still works, even after a reload", async () => {
+    await test.step("Mark as unread still works, without any sign of it", async () => {
       const menu = await chat.leftPanel.openMoreMenu(roomName);
       await menu.getByRole("menuitem", { name: "Mark as unread" }).click();
-      await chat.leftPanel.expectUnread(roomName);
+      await expect
+        .poll(() => bob.api.roomAccountData(roomId, "m.marked_unread"))
+        .toEqual({ unread: true });
       await chat.reload();
-      await chat.leftPanel.expectUnread(roomName);
+      const reloaded = await chat.leftPanel.openMoreMenu(roomName);
+      await expect(
+        reloaded.getByRole("menuitem", { name: "Mark as read" }),
+      ).toBeVisible();
+      await chat.page.keyboard.press("Escape");
+      await chat.leftPanel.expectRead(roomName);
       await chat.leftPanel.expectRead(otherName);
     });
 

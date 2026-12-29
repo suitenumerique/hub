@@ -7,7 +7,6 @@ import type {
   Chat,
   ChatEffectiveNotificationLevel,
   ChatRef,
-  ChatSections,
 } from "@/features/drivers/types";
 import { notify } from "@/features/ui/components/toast";
 
@@ -15,7 +14,7 @@ import { chatKeys } from "../chatKeys";
 
 type NotificationLevelMutationContext = {
   previousChat?: Chat;
-  previousSections?: ChatSections;
+  previousChats?: Chat[];
 };
 
 const withLevel = (
@@ -54,34 +53,29 @@ export const useChatNotificationLevel = (
         }),
         queryClient.cancelQueries({ queryKey: chatKeys.chat(ref) }),
       ]);
-      const previousSections = queryClient.getQueryData<ChatSections>(
+      const previousChats = queryClient.getQueryData<Chat[]>(
         chatKeys.chatsOf(ref.accountId),
       );
       const previousChat = queryClient.getQueryData<Chat>(chatKeys.chat(ref));
 
-      const update = (chats: Chat[]) =>
-        chats.map((chat) =>
-          chat.id === ref.chatId ? withLevel(chat, level) : chat,
-        );
-      queryClient.setQueryData<ChatSections>(
+      queryClient.setQueryData<Chat[]>(
         chatKeys.chatsOf(ref.accountId),
-        (sections) =>
-          sections && {
-            favourites: update(sections.favourites),
-            all: update(sections.all),
-          },
+        (chats) =>
+          chats?.map((chat) =>
+            chat.id === ref.chatId ? withLevel(chat, level) : chat,
+          ),
       );
       queryClient.setQueryData<Chat>(
         chatKeys.chat(ref),
         (chat) => chat && withLevel(chat, level),
       );
-      return { previousChat, previousSections };
+      return { previousChat, previousChats };
     },
     onError: (_error, _level, context) => {
-      if (context?.previousSections) {
+      if (context?.previousChats) {
         queryClient.setQueryData(
           chatKeys.chatsOf(ref.accountId),
-          context.previousSections,
+          context.previousChats,
         );
       }
       if (context?.previousChat) {

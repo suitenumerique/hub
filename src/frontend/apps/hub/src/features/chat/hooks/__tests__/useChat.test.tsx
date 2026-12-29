@@ -46,8 +46,9 @@ describe("useChat", () => {
     getChat.mockResolvedValueOnce({
       id: "chat-1",
       name: "General",
-      section: "all",
+      sectionId: null,
       kind: "group",
+      isDirectMessage: false,
       visual: { kind: "initials" },
     });
 

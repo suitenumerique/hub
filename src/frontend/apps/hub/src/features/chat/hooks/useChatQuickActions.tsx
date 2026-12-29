@@ -9,10 +9,11 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type EventProperty, trackEvent } from "@/features/analytics/analytics";
+import { FAVOURITES_SECTION_ID } from "@/features/drivers/chatSections";
 import type { Chat, ChatUnread } from "@/features/drivers/types";
 
-import { useChatFavourite } from "./useChatFavourite";
 import { useChatReadState } from "./useChatReadState";
+import { useMoveChats } from "./useMoveChats";
 
 /**
  * The favourite and read state actions of a conversation, shared by the
@@ -29,15 +30,16 @@ export const useChatQuickActions = (
   iconSize?: number,
 ) => MenuItem[]) => {
   const { t } = useTranslation();
-  const { setFavourite, isPending: isFavouritePending } = useChatFavourite(
-    chat.ref,
-  );
+  const { moveChats, isPending: isMoving } = useMoveChats();
   const {
     markAsUnread,
     markAsRead,
     isPending: isReadStatePending,
   } = useChatReadState(chat.ref);
-  const isFavourite = chat.section === "favourites";
+  const { ref } = chat;
+  const isFavourite = chat.sectionId === FAVOURITES_SECTION_ID;
+  // A mention can remain in a thread of a conversation read since.
+  const isUnread = unread.unread || unread.highlight;
 
   return useCallback(
     (trigger, iconSize) => [
@@ -51,30 +53,28 @@ export const useChatQuickActions = (
         ) : (
           <Star size={iconSize} />
         ),
-        isDisabled: isFavouritePending,
+        isDisabled: isMoving,
         callback: () => {
           trackEvent("chat:action-used", {
             action: isFavourite ? "favourite_remove" : "favourite_add",
             trigger,
           });
-          setFavourite(!isFavourite);
+          moveChats([
+            { ref, sectionId: isFavourite ? null : FAVOURITES_SECTION_ID },
+          ]);
         },
       },
       {
         id: "read-state",
-        label: unread.unread ? t("Mark as read") : t("Mark as unread"),
-        icon: unread.unread ? (
-          <Show size={iconSize} />
-        ) : (
-          <Hide size={iconSize} />
-        ),
+        label: isUnread ? t("Mark as read") : t("Mark as unread"),
+        icon: isUnread ? <Show size={iconSize} /> : <Hide size={iconSize} />,
         isDisabled: isReadStatePending,
         callback: () => {
           trackEvent("chat:action-used", {
-            action: unread.unread ? "mark_read" : "mark_unread",
+            action: isUnread ? "mark_read" : "mark_unread",
             trigger,
           });
-          if (unread.unread) {
+          if (isUnread) {
             markAsRead();
           } else {
             markAsUnread();
@@ -84,13 +84,14 @@ export const useChatQuickActions = (
     ],
     [
       isFavourite,
-      isFavouritePending,
+      isMoving,
       isReadStatePending,
+      isUnread,
       markAsRead,
       markAsUnread,
-      setFavourite,
+      moveChats,
+      ref,
       t,
-      unread.unread,
     ],
   );
 };

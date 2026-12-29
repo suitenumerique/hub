@@ -390,7 +390,7 @@ describe("useChatEvents", () => {
 
   it("refreshes the list on a thread reply, which moves the chat up", async () => {
     const chatsKey = chatKeys.chatsOf(CHAT_REF.accountId);
-    queryClient.setQueryData(chatsKey, { favourites: [], all: [] });
+    queryClient.setQueryData(chatsKey, []);
     mount();
 
     emit({
@@ -406,7 +406,7 @@ describe("useChatEvents", () => {
 
   it("leaves the list alone when a thread reply only finished decrypting", async () => {
     const chatsKey = chatKeys.chatsOf(CHAT_REF.accountId);
-    queryClient.setQueryData(chatsKey, { favourites: [], all: [] });
+    queryClient.setQueryData(chatsKey, []);
     mount();
 
     emit({
@@ -426,7 +426,7 @@ describe("useChatEvents", () => {
     const chatKey = chatKeys.chat(CHAT_REF);
     const otherChatKey = chatKeys.chat({ ...CHAT_REF, chatId: "c2" });
     const messagesKey = chatKeys.messages(CHAT_REF);
-    queryClient.setQueryData(chatsKey, { favourites: [], all: [] });
+    queryClient.setQueryData(chatsKey, []);
     queryClient.setQueryData(chatKey, { id: "c1" });
     queryClient.setQueryData(otherChatKey, { id: "c2" });
     seedMessages(queryClient, CHAT_REF, [message("m1")], [author("a-1")]);

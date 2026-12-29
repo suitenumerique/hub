@@ -94,18 +94,46 @@ export type ChatEffectiveNotificationLevel =
  */
 export type ChatNotificationLevel = "default" | ChatEffectiveNotificationLevel;
 
+/** A section the user made to keep conversations in place. */
+export type ChatSection = {
+  id: string;
+  name: string;
+};
+
+/** How the user organised the conversation list of an account. */
+export type ChatOrganisation = {
+  /** In the user's order. Favourites is not one of them: it is always first. */
+  sections: ChatSection[];
+  /**
+   * Whether the conversations left out of the sections are listed as direct
+   * chats and groups rather than together.
+   */
+  splitsOtherChats: boolean;
+};
+
 export type LocalChat = {
   encryption?: "encrypted" | "plaintext" | "unknown";
   id: string;
   lastActivityAt?: string;
   name: string;
-  section: "favourites" | "all";
+  /**
+   * The personal section the user put the conversation in, Favourites
+   * included (`FAVOURITES_SECTION_ID`), or `null`.
+   */
+  sectionId: string | null;
+  /** Place the user gave it there, from 0 to 1. Absent until they move it. */
+  sectionOrder?: number;
   /**
    * Determines whether the conversation has a single counterpart or several.
    * Explicit (rather than inferred from the name) so the data shape stays
    * stable when the real backend ships.
    */
   kind: "direct" | "group";
+  /**
+   * Whether the conversation is one between people, with one of them or
+   * several, rather than a group with a name of its own.
+   */
+  isDirectMessage: boolean;
   /**
    * User ids that make up the conversation. The current user is implicit, so a
    * direct chat carries one participant and a group chat carries two or more.
@@ -139,18 +167,10 @@ export type Chat = LocalChat & {
   ref: ChatRef;
 };
 
-export type LocalChatSections = {
-  favourites: LocalChat[];
-  all: LocalChat[];
-};
-
-export type ChatSections = {
-  favourites: Chat[];
-  all: Chat[];
-};
-
-export type MergedChatsResult = ChatSections & {
-  byAccount: Map<AccountId, ChatSections>;
+export type MergedChatsResult = {
+  /** Conversations of every account, in no given order. */
+  chats: Chat[];
+  byAccount: Map<AccountId, Chat[]>;
   accountErrors: Map<AccountId, unknown>;
   isLoadingRequiredAccounts: boolean;
   isLoading: boolean;

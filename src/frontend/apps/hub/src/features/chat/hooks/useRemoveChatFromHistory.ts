@@ -7,11 +7,7 @@ import {
   useDriverEntries,
 } from "@/features/drivers/DriverRegistry";
 import type { RemoveChatFromHistoryResult } from "@/features/drivers/Driver";
-import type {
-  ChatRef,
-  ChatSections,
-  ChatUnread,
-} from "@/features/drivers/types";
+import type { Chat, ChatRef, ChatUnread } from "@/features/drivers/types";
 import { notify } from "@/features/ui/components/toast";
 
 import { chatKeys } from "../chatKeys";
@@ -23,17 +19,6 @@ export type UseRemoveChatFromHistoryResult = {
   isPending: boolean;
   isSupported: boolean;
 };
-
-const withoutChat = (
-  sections: ChatSections | undefined,
-  chatId: string,
-): ChatSections | undefined =>
-  sections
-    ? {
-        favourites: sections.favourites.filter((chat) => chat.id !== chatId),
-        all: sections.all.filter((chat) => chat.id !== chatId),
-      }
-    : sections;
 
 /** Leaves a conversation and removes its history from the current account. */
 export const useRemoveChatFromHistory = (
@@ -52,9 +37,8 @@ export const useRemoveChatFromHistory = (
   const clearConversationCaches = () => {
     removeChatDrafts(ref);
     removeChatFailedMessages(ref);
-    queryClient.setQueryData<ChatSections>(
-      chatKeys.chatsOf(ref.accountId),
-      (sections) => withoutChat(sections, ref.chatId),
+    queryClient.setQueryData<Chat[]>(chatKeys.chatsOf(ref.accountId), (chats) =>
+      chats?.filter((chat) => chat.id !== ref.chatId),
     );
     queryClient.setQueryData<Record<string, ChatUnread>>(
       chatKeys.unreadOf(ref.accountId),

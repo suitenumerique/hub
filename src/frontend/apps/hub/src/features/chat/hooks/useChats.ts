@@ -5,8 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
-import { decorateChatSections } from "@/features/chat/chatRefs";
-import { compareChats } from "@/features/chat/chatSorting";
+import { decorateChat } from "@/features/chat/chatRefs";
 import { queryReadOptions } from "@/features/drivers/Driver";
 import {
   useDriverEntries,
@@ -14,30 +13,17 @@ import {
 } from "@/features/drivers/DriverRegistry";
 import type {
   AccountId,
-  ChatSections,
-  LocalChatSections,
+  Chat,
   MergedChatsResult,
 } from "@/features/drivers/types";
 
 import { chatKeys } from "../chatKeys";
 
-const EMPTY_SECTIONS: ChatSections = {
-  favourites: [],
-  all: [],
-};
-
-const mergeSorted = (sections: ChatSections[]): ChatSections => ({
-  favourites: sections
-    .flatMap((section) => section.favourites)
-    .sort(compareChats),
-  all: sections.flatMap((section) => section.all).sort(compareChats),
-});
-
-export const mergeChatSections = (
+const mergeChats = (
   entries: DriverEntry[],
-  results: UseQueryResult<ChatSections, Error>[],
+  results: UseQueryResult<Chat[], Error>[],
 ): MergedChatsResult => {
-  const byAccount = new Map<AccountId, ChatSections>();
+  const byAccount = new Map<AccountId, Chat[]>();
   const accountErrors = new Map<AccountId, unknown>();
 
   entries.forEach((entry, index) => {
@@ -50,13 +36,8 @@ export const mergeChatSections = (
     }
   });
 
-  const visibleSections = entries.map(
-    (entry) => byAccount.get(entry.accountId) ?? EMPTY_SECTIONS,
-  );
-  const merged = mergeSorted(visibleSections);
-
   return {
-    ...merged,
+    chats: [...byAccount.values()].flat(),
     byAccount,
     accountErrors,
     isLoadingRequiredAccounts: entries.some((entry, index) => {
@@ -72,10 +53,8 @@ const chatsQuery = (entry: DriverEntry) =>
   queryOptions({
     queryKey: chatKeys.chatsOf(entry.accountId),
     queryFn: async (context) => {
-      const localSections: LocalChatSections = await entry.driver.getChats(
-        queryReadOptions(context),
-      );
-      return decorateChatSections(entry.accountId, localSections);
+      const chats = await entry.driver.getChats(queryReadOptions(context));
+      return chats.map((chat) => decorateChat(entry.accountId, chat));
     },
     staleTime: Infinity,
     meta: { noGlobalError: true },
@@ -106,8 +85,7 @@ const keepUnchanged = (
 export const useChats = (): MergedChatsResult => {
   const entries = useDriverEntries();
   const combine = useCallback(
-    (results: UseQueryResult<ChatSections, Error>[]) =>
-      mergeChatSections(entries, results),
+    (results: UseQueryResult<Chat[], Error>[]) => mergeChats(entries, results),
     [entries],
   );
   const next = useQueries({ queries: entries.map(chatsQuery), combine });
@@ -121,10 +99,10 @@ export const useChats = (): MergedChatsResult => {
   return result;
 };
 
-const hasNoChats = (results: UseQueryResult<ChatSections, Error>[]) =>
+const hasNoChats = (results: UseQueryResult<Chat[], Error>[]) =>
   results.every(
     (result) =>
-      !result.isPending && !result.isError && result.data.all.length === 0,
+      !result.isPending && !result.isError && result.data.length === 0,
   );
 
 /**

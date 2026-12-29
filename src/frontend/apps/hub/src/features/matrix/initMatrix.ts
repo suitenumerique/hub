@@ -574,6 +574,50 @@ const waitForPrepared = (
   });
 };
 
+/** How long a write waits for the network before it is given up. */
+const NETWORK_SYNC_TIMEOUT_MS = 15_000;
+
+/**
+ * Waits for the local store to have what the server has. After a warm start or
+ * a lost connection, and until the next network `/sync`, it has what the last
+ * one left: account data written from it, always as a whole, would undo what
+ * other clients changed since.
+ */
+export const waitForNetworkSync = (
+  mx: MatrixClient,
+  signal: AbortSignal,
+): Promise<void> => {
+  signal.throwIfAborted();
+  const isUpToDate = () =>
+    isPrepared(mx.getSyncState()) && !mx.getSyncStateData()?.fromCache;
+  if (isUpToDate()) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      mx.off(ClientEvent.Sync, onSync);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onSync = () => {
+      if (isUpToDate()) {
+        cleanup();
+        resolve();
+      }
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException("Client stopped", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("The homeserver could not be reached."));
+    }, NETWORK_SYNC_TIMEOUT_MS);
+    mx.on(ClientEvent.Sync, onSync);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+};
+
 export const startClient = async (
   mx: MatrixClient,
   signal?: AbortSignal,

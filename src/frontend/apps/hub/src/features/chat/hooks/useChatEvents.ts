@@ -526,6 +526,12 @@ const applyChatEvent = (
       scheduleInvalidation(queryClient, chatKeys.chatsOf(accountId));
       return;
 
+    case "sections:changed":
+      scheduleInvalidation(queryClient, chatKeys.organisationOf(accountId));
+      // A conversation is only in a section that exists.
+      scheduleInvalidation(queryClient, chatKeys.chatsOf(accountId));
+      return;
+
     case "chats:changed":
       scheduleInvalidation(queryClient, chatKeys.chatsOf(accountId));
       // The room list changed, so a New Chat participant-set resolution may now

@@ -21,9 +21,9 @@ export class LeftPanel {
     const actions = this.root.getByRole("navigation", {
       name: "Quick actions",
     });
-    this.newChatLink = actions.getByRole("link", { name: "New" });
+    this.newChatLink = actions.getByRole("link", { name: "New chat" });
     this.searchButton = actions.getByRole("button", { name: "Search" });
-    this.allChats = this.root.getByRole("region", { name: "All chats" });
+    this.allChats = this.root.getByRole("region", { name: "Other chats" });
     this.favourites = this.root.getByRole("region", { name: "Favourites" });
   }
 
@@ -44,7 +44,7 @@ export class LeftPanel {
     return this.root.locator(`a[href="/chat?${query.toString()}"]`);
   }
 
-  /** Every conversation row of "All chats", in display order. */
+  /** Every conversation row of "Other chats", in display order. */
   rows(): Locator {
     return this.allChats.getByRole("listitem");
   }
@@ -105,51 +105,61 @@ export class LeftPanel {
     });
   }
 
-  private dot(target: RowTarget): Locator {
-    return this.conversation(target).locator(".hub__left-panel__chat__dot");
+  /** What waits in a conversation, shown at the end of its row. */
+  private indicator(target: RowTarget, state?: "mention"): Locator {
+    const states = state ? [state] : ["unread", "mention"];
+    return this.conversation(target).locator(
+      states
+        .map((name) => `.hub__unread-indicator[data-state="${name}"]`)
+        .join(", "),
+    );
   }
 
   async expectUnread(target: RowTarget): Promise<void> {
-    await expect(this.dot(target)).toHaveClass(
-      /hub__left-panel__chat__dot--visible/,
-      { timeout: SYNC_TIMEOUT },
-    );
+    await expect(this.indicator(target)).toHaveCount(1, {
+      timeout: SYNC_TIMEOUT,
+    });
   }
 
   async expectRead(target: RowTarget): Promise<void> {
-    await expect(this.dot(target)).not.toHaveClass(
-      /hub__left-panel__chat__dot--visible/,
-      { timeout: SYNC_TIMEOUT },
-    );
+    await expect(this.conversation(target)).toHaveCount(1);
+    await expect(this.indicator(target)).toHaveCount(0, {
+      timeout: SYNC_TIMEOUT,
+    });
   }
 
-  /** The stronger dot of a mention. */
+  /** The indicator of a mention. */
   async expectMention(target: RowTarget): Promise<void> {
-    await expect(this.dot(target)).toHaveClass(
-      /hub__left-panel__chat__dot--highlight/,
-      { timeout: SYNC_TIMEOUT },
-    );
+    await expect(this.indicator(target, "mention")).toHaveCount(1, {
+      timeout: SYNC_TIMEOUT,
+    });
   }
 
   async expectNoMention(target: RowTarget): Promise<void> {
-    await expect(this.dot(target)).not.toHaveClass(
-      /hub__left-panel__chat__dot--highlight/,
-      { timeout: SYNC_TIMEOUT },
-    );
+    await expect(this.conversation(target)).toHaveCount(1);
+    await expect(this.indicator(target, "mention")).toHaveCount(0, {
+      timeout: SYNC_TIMEOUT,
+    });
   }
 
   /**
-   * Starts watching the dot of a row. The result tells whether it showed since
-   * then, even for a moment: `expectRead` would miss a dot already gone.
+   * Starts watching the indicator of a row. The result tells whether it showed
+   * since then, even for a moment: `expectRead` would miss one already gone.
    */
   async watchDot(target: RowTarget): Promise<() => Promise<boolean>> {
-    const seen = await this.dot(target).evaluateHandle((dot) => {
+    const seen = await this.conversation(target).evaluateHandle((row) => {
       const state = { shown: false };
       new MutationObserver(() => {
-        state.shown ||= dot.classList.contains(
-          "hub__left-panel__chat__dot--visible",
-        );
-      }).observe(dot, { attributes: true, attributeFilter: ["class"] });
+        state.shown ||=
+          row.querySelector(
+            '.hub__unread-indicator:not([data-state="muted"])',
+          ) !== null;
+      }).observe(row, {
+        attributes: true,
+        attributeFilter: ["data-state"],
+        childList: true,
+        subtree: true,
+      });
       return state;
     });
     return () => seen.evaluate((state) => state.shown);

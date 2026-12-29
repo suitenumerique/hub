@@ -6,7 +6,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Chat, ChatRef, ChatSections } from "@/features/drivers/types";
+import type { Chat, ChatRef } from "@/features/drivers/types";
 
 import { chatKeys } from "../../chatKeys";
 import { useChatNotificationLevel } from "../useChatNotificationLevel";
@@ -30,8 +30,9 @@ const CHAT: Chat = {
   accountId: CHAT_REF.accountId,
   ref: CHAT_REF,
   name: "Alice",
-  section: "all",
+  sectionId: null,
   kind: "direct",
+  isDirectMessage: true,
   participantIds: ["alice"],
   visual: { kind: "initials" },
   notificationLevel: "default",
@@ -44,9 +45,9 @@ describe("useChatNotificationLevel", () => {
   const levelsInCaches = () => ({
     chat: queryClient.getQueryData<Chat>(chatKeys.chat(CHAT_REF))
       ?.notificationLevel,
-    list: queryClient.getQueryData<ChatSections>(
+    list: queryClient.getQueryData<Chat[]>(
       chatKeys.chatsOf(CHAT_REF.accountId),
-    )?.all[0].notificationLevel,
+    )?.[0].notificationLevel,
   });
 
   const mount = () => {
@@ -62,10 +63,7 @@ describe("useChatNotificationLevel", () => {
     });
     setChatNotificationLevel.mockReset();
     notifyError.mockReset();
-    queryClient.setQueryData(chatKeys.chatsOf(CHAT_REF.accountId), {
-      favourites: [],
-      all: [CHAT],
-    });
+    queryClient.setQueryData(chatKeys.chatsOf(CHAT_REF.accountId), [CHAT]);
     queryClient.setQueryData(chatKeys.chat(CHAT_REF), CHAT);
   });
 

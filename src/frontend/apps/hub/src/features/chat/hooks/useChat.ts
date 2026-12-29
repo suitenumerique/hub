@@ -8,7 +8,7 @@ import { useCallback } from "react";
 import { decorateChat } from "@/features/chat/chatRefs";
 import { queryReadOptions } from "@/features/drivers/Driver";
 import { getRegistry } from "@/features/drivers/DriverRegistry";
-import type { Chat, ChatRef, ChatSections } from "@/features/drivers/types";
+import type { Chat, ChatRef } from "@/features/drivers/types";
 
 import { chatKeys } from "../chatKeys";
 
@@ -23,15 +23,10 @@ export type UseChatResult = {
 export const findListedChat = (
   queryClient: QueryClient,
   ref: ChatRef,
-): Chat | undefined => {
-  const sections = queryClient.getQueryData<ChatSections>(
-    chatKeys.chatsOf(ref.accountId),
-  );
-  return (
-    sections?.favourites.find((chat) => chat.id === ref.chatId) ??
-    sections?.all.find((chat) => chat.id === ref.chatId)
-  );
-};
+): Chat | undefined =>
+  queryClient
+    .getQueryData<Chat[]>(chatKeys.chatsOf(ref.accountId))
+    ?.find((chat) => chat.id === ref.chatId);
 
 /**
  * Loads a single conversation through the matching account driver. Keyed by

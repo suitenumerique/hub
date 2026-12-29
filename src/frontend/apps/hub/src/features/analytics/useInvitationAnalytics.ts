@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { isInvitationChat } from "@/features/chat/chatMembership";
-import type { AccountId, ChatSections } from "@/features/drivers/types";
+import type { AccountId, Chat } from "@/features/drivers/types";
 
 import {
   chatTypeOf,
@@ -31,23 +31,21 @@ const loadReceived = (): string[] => {
  * past the limit: a list read before the sync ends would make it new again.
  */
 export const useInvitationAnalytics = (
-  byAccount: Map<AccountId, ChatSections>,
+  byAccount: Map<AccountId, Chat[]>,
 ): void => {
   useEffect(() => {
     if (!isAnalyticsEnabled()) return;
     const received = loadReceived();
     const known = new Set(received);
     const added: string[] = [];
-    byAccount.forEach((sections, accountId) => {
-      [...sections.favourites, ...sections.all]
-        .filter(isInvitationChat)
-        .forEach((chat) => {
-          const key = `${accountId}/${chat.ref.chatId}`;
-          if (known.has(key)) return;
-          known.add(key);
-          added.push(key);
-          trackEvent("invitation:received", { chat_type: chatTypeOf(chat) });
-        });
+    byAccount.forEach((chats, accountId) => {
+      chats.filter(isInvitationChat).forEach((chat) => {
+        const key = `${accountId}/${chat.ref.chatId}`;
+        if (known.has(key)) return;
+        known.add(key);
+        added.push(key);
+        trackEvent("invitation:received", { chat_type: chatTypeOf(chat) });
+      });
     });
     if (added.length === 0) return;
     writeAnalyticsStorage(

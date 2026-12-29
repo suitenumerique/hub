@@ -23,6 +23,7 @@ import {
   type SendChatMessageParams,
   type SendChatTypingParams,
   type SendChatThreadReplyParams,
+  type SetChatSectionParams,
   type StartChatThreadParams,
   type ToggleChatReactionParams,
   type ToggleChatThreadReactionParams,
@@ -37,14 +38,15 @@ import type {
   ChatMessage,
   ChatMessagesPage,
   ChatMembers,
+  ChatOrganisation,
   ChatQuotedMessage,
+  ChatSection,
   ChatThread,
   ChatThreadDetail,
   ChatThreadMutationResult,
   ChatUnread,
   ChatUser,
   LocalChat,
-  LocalChatSections,
   User,
 } from "../types";
 
@@ -117,6 +119,7 @@ export class LazyMatrixDriver extends BaseDriver {
   override readonly supportsConversationCreation = true;
   override readonly supportsAttachments = true;
   override readonly supportsNotificationLevels = true;
+  override readonly supportsChatSections = true;
 
   private target: Driver | null = null;
   private targetPromise: Promise<Driver> | null = null;
@@ -184,7 +187,7 @@ export class LazyMatrixDriver extends BaseDriver {
     return run(driver);
   }
 
-  async getChats(options?: DriverReadOptions): Promise<LocalChatSections> {
+  async getChats(options?: DriverReadOptions): Promise<LocalChat[]> {
     return this.withTarget((driver) => driver.getChats(options));
   }
 
@@ -298,10 +301,32 @@ export class LazyMatrixDriver extends BaseDriver {
     return this.withTarget((driver) => driver.getUnread());
   }
 
-  async setChatFavourite(chatId: string, favourite: boolean): Promise<void> {
-    return this.withTarget((driver) =>
-      driver.setChatFavourite(chatId, favourite),
-    );
+  async setChatSection(params: SetChatSectionParams): Promise<void> {
+    return this.withTarget((driver) => driver.setChatSection(params));
+  }
+
+  override async getChatOrganisation(): Promise<ChatOrganisation> {
+    return this.withTarget((driver) => driver.getChatOrganisation());
+  }
+
+  override async createChatSection(name: string): Promise<ChatSection> {
+    return this.withTarget((driver) => driver.createChatSection(name));
+  }
+
+  override async renameChatSection(section: ChatSection): Promise<void> {
+    return this.withTarget((driver) => driver.renameChatSection(section));
+  }
+
+  override async reorderChatSections(sectionIds: string[]): Promise<void> {
+    return this.withTarget((driver) => driver.reorderChatSections(sectionIds));
+  }
+
+  override async deleteChatSection(sectionId: string): Promise<void> {
+    return this.withTarget((driver) => driver.deleteChatSection(sectionId));
+  }
+
+  override async setSplitOtherChats(split: boolean): Promise<void> {
+    return this.withTarget((driver) => driver.setSplitOtherChats(split));
   }
 
   override async setChatNotificationLevel(

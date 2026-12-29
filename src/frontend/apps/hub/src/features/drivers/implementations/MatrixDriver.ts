@@ -59,6 +59,7 @@ import {
   MatrixStorageContinuityError,
   type StorageFailure,
   startClient,
+  waitForNetworkSync,
 } from "@/features/matrix/initMatrix";
 import {
   MatrixOwnershipError,
@@ -114,11 +115,13 @@ import {
   SendChatMessageParams,
   SendChatTypingParams,
   SendChatThreadReplyParams,
+  SetChatSectionParams,
   StartChatThreadParams,
   ToggleChatReactionParams,
   ToggleChatThreadReactionParams,
   UploadChatAttachmentParams,
 } from "../Driver";
+import { DEFAULT_CHAT_ORGANISATION } from "../chatSections";
 import {
   AccountId,
   ChatAttachment,
@@ -130,7 +133,9 @@ import {
   ChatMember,
   ChatMembers,
   ChatMessagesPage,
+  ChatOrganisation,
   ChatQuotedMessage,
+  ChatSection,
   ChatThread,
   ChatThreadDetail,
   ChatThreadMutationResult,
@@ -138,7 +143,6 @@ import {
   ChatUnread,
   ChatUser,
   LocalChat,
-  LocalChatSections,
   User,
 } from "../types";
 import {
@@ -215,10 +219,23 @@ import {
   matrixStorageOwner,
 } from "./matrixStorage";
 import {
-  isFavouriteRoom,
+  isRoomPlace,
+  MATRIX_HUB_CHAT_LIST,
+  MATRIX_WEB_SETTINGS,
+  newSectionId,
+  readChatOrganisation,
+  readWebSettings,
+  type RoomPlace,
+  sectionTagOf,
+  sectionTags,
+  withNewSection,
+  withoutSection,
+  withSectionName,
+  withSectionOrder,
+} from "./matrixChatSections";
+import {
   isMarkedUnreadRoom,
   lastRoomVisit,
-  MATRIX_FAVOURITE_TAG,
   MATRIX_HUB_VISIT,
   MATRIX_MARKED_UNREAD_UNSTABLE,
   chatRooms,
@@ -271,6 +288,22 @@ const pushRuleWrites = (
     }),
   ];
 };
+
+/** A room's place among the sections until its tags say the same. */
+type PendingRoomPlace = {
+  place: RoomPlace;
+  work: Promise<void>;
+};
+
+/** More than the homeserver takes to echo a place once it is written. */
+const PLACE_ECHO_TIMEOUT_MS = 10_000;
+
+type OrganisationWrites = { count: number; last: Promise<unknown> };
+
+const noOrganisationWrites = (): OrganisationWrites => ({
+  count: 0,
+  last: Promise.resolve(),
+});
 
 const isSameRoomVisit = (left: RoomVisit, right: RoomVisit | null): boolean =>
   left.threadTs === right?.threadTs &&
@@ -566,6 +599,7 @@ export class MatrixDriver extends Driver {
   override readonly supportsConversationHistoryRemoval: boolean = true;
   override readonly supportsConversationCreation: boolean = true;
   override readonly supportsNotificationLevels: boolean = true;
+  override readonly supportsChatSections: boolean = true;
   override readonly supportsAttachments: boolean = true;
 
   private mx: MatrixClient | null = null;
@@ -612,6 +646,10 @@ export class MatrixDriver extends Driver {
   private confirmedMainReadBoundaries = new Map<string, string>();
   /** Visits written by this session, until `/sync` echoes them back. */
   private pendingVisits = new Map<string, RoomVisit>();
+  /** Places given by this session, until the homeserver echoes them. */
+  private pendingPlaces = new Map<string, PendingRoomPlace>();
+  /** Changes of the sections, one after the other: each reads the last one. */
+  private organisationWrites = noOrganisationWrites();
   /** The conversation being visited: its threads count as seen meanwhile. */
   private visitedChatId: string | null = null;
   /**
@@ -629,13 +667,10 @@ export class MatrixDriver extends Driver {
     this.settings = parseMatrixDriverSettings(settings);
   }
 
-  async getChats(options?: DriverReadOptions): Promise<LocalChatSections> {
+  async getChats(options?: DriverReadOptions): Promise<LocalChat[]> {
     const mx = this.mx;
     if (!mx) {
-      return {
-        favourites: [],
-        all: [],
-      };
+      return [];
     }
     // Joined conversations (server-confirmed, so stale rooms restored from
     // IndexedDB after a homeserver reset don't linger) plus pending incoming
@@ -645,7 +680,7 @@ export class MatrixDriver extends Driver {
     // A newer read replaced this one: skip mapping every room for nothing.
     options?.signal?.throwIfAborted();
     const currentUserId = mx.getUserId() ?? undefined;
-    const localChats = chatRooms(mx)
+    return chatRooms(mx)
       .filter(
         (room) =>
           joinedRoomIds.has(room.roomId) ||
@@ -653,14 +688,11 @@ export class MatrixDriver extends Driver {
       )
       .map((room) =>
         joinedRoomIds.has(room.roomId)
-          ? matrixJoinedRoomToLocalChat(room, currentUserId)
+          ? this.withPendingPlace(
+              matrixJoinedRoomToLocalChat(room, currentUserId),
+            )
           : matrixRoomToLocalChat(room, currentUserId),
       );
-
-    return {
-      favourites: localChats.filter((chat) => chat.section === "favourites"),
-      all: localChats.filter((chat) => chat.section === "all"),
-    };
   }
 
   /** Initial read-state snapshot for server-confirmed joined rooms. */
@@ -696,7 +728,7 @@ export class MatrixDriver extends Driver {
     if (joinedRoomIds.has(chatId)) await this.prepareRoom(mx, room);
     options?.signal?.throwIfAborted();
     return joinedRoomIds.has(chatId)
-      ? matrixJoinedRoomToLocalChat(room, currentUserId)
+      ? this.withPendingPlace(matrixJoinedRoomToLocalChat(room, currentUserId))
       : matrixRoomToLocalChat(room, currentUserId);
   }
 
@@ -739,22 +771,162 @@ export class MatrixDriver extends Driver {
       : null;
   }
 
-  async setChatFavourite(chatId: string, favourite: boolean): Promise<void> {
-    const { mx, room } = this.requireRoom("setChatFavourite", chatId);
+  /** The place given by this session, its /sync echo not received yet. */
+  private withPendingPlace(chat: LocalChat): LocalChat {
+    const pending = this.pendingPlaces.get(chat.id);
+    return pending
+      ? { ...chat, sectionOrder: undefined, ...pending.place }
+      : chat;
+  }
+
+  /**
+   * As Element's `tagRoom`: a room is in one section, so the new tag goes with
+   * the removal of the others. The room's tags only follow with their /sync
+   * echo, the new one possibly before the removal.
+   */
+  async setChatSection({
+    chatId,
+    ...place
+  }: SetChatSectionParams): Promise<void> {
+    const { mx, room } = this.requireRoom("setChatSection", chatId);
     const joinedRoomIds = await this.getJoinedRoomIds(mx);
     if (!joinedRoomIds.has(chatId)) {
       throw new Error(
-        `MatrixDriver.setChatFavourite: room "${chatId}" is not joined.`,
+        `MatrixDriver.setChatSection: room "${chatId}" is not joined.`,
       );
     }
-    if (isFavouriteRoom(room) === favourite) {
+    const previous = this.pendingPlaces.get(chatId);
+    const pending: PendingRoomPlace = {
+      place,
+      work: this.writeRoomPlace(mx, room, place, previous),
+    };
+    this.pendingPlaces.set(chatId, pending);
+    /** Not when a newer place replaced it. */
+    const forget = () =>
+      this.pendingPlaces.get(chatId) === pending &&
+      this.pendingPlaces.delete(chatId);
+    try {
+      await pending.work;
+    } catch (error) {
+      forget();
+      this.emit({ type: "tags:changed", chatId });
+      throw error;
+    }
+    if (isRoomPlace(room, place)) {
+      // Already echoed, or nothing to change: no echo is to come.
+      forget();
       return;
     }
-    if (favourite) {
-      await mx.setRoomTag(chatId, MATRIX_FAVOURITE_TAG, {});
-      return;
+    // Its echo never comes when another client moves the room meanwhile.
+    setTimeout(() => {
+      if (forget()) {
+        this.emit({ type: "tags:changed", chatId });
+      }
+    }, PLACE_ECHO_TIMEOUT_MS);
+  }
+
+  private async writeRoomPlace(
+    mx: MatrixClient,
+    room: Room,
+    { sectionId, sectionOrder }: RoomPlace,
+    previous: PendingRoomPlace | undefined,
+  ): Promise<void> {
+    await previous?.work.catch(() => {});
+    const { roomId } = room;
+    const tag = sectionId === null ? null : sectionTagOf(sectionId);
+    const former = new Set(sectionTags(room));
+    // Written a moment ago, it may not be among the room's tags yet.
+    if (previous?.place.sectionId) {
+      former.add(sectionTagOf(previous.place.sectionId));
     }
-    await mx.deleteRoomTag(chatId, MATRIX_FAVOURITE_TAG);
+    if (tag) {
+      former.delete(tag);
+      await mx.setRoomTag(
+        roomId,
+        tag,
+        sectionOrder === undefined ? {} : { order: sectionOrder },
+      );
+    }
+    await Promise.all(
+      [...former].map((formerTag) => mx.deleteRoomTag(roomId, formerTag)),
+    );
+  }
+
+  override async getChatOrganisation(): Promise<ChatOrganisation> {
+    return this.mx ? readChatOrganisation(this.mx) : DEFAULT_CHAT_ORGANISATION;
+  }
+
+  /**
+   * Runs one change of the sections after the ones before it. The SDK resolves
+   * an account data write with its /sync echo, so each reads the result of the
+   * last, and the first one what other clients did. A single event then reports
+   * them, failures included, for the list to never show a state in between.
+   */
+  private async writeOrganisation(
+    write: (mx: MatrixClient) => Promise<unknown>,
+  ): Promise<void> {
+    const mx = this.requireClient("writeOrganisation");
+    // Not the writes of another client: a sign-out starts them over.
+    const writes = this.organisationWrites;
+    writes.count += 1;
+    const { signal } = this.clientAbort;
+    const work = writes.last
+      .catch(() => {})
+      .then(() => waitForNetworkSync(mx, signal))
+      .then(() => write(mx));
+    writes.last = work;
+    try {
+      await work;
+    } finally {
+      writes.count -= 1;
+      if (writes.count === 0) {
+        this.emit({ type: "sections:changed" });
+      }
+    }
+  }
+
+  override async createChatSection(name: string): Promise<ChatSection> {
+    const section: ChatSection = { id: newSectionId(), name };
+    await this.writeOrganisation((mx) =>
+      mx.setAccountData(
+        MATRIX_WEB_SETTINGS,
+        withNewSection(readWebSettings(mx), section),
+      ),
+    );
+    return section;
+  }
+
+  override async renameChatSection(section: ChatSection): Promise<void> {
+    await this.writeOrganisation((mx) =>
+      mx.setAccountData(
+        MATRIX_WEB_SETTINGS,
+        withSectionName(readWebSettings(mx), section),
+      ),
+    );
+  }
+
+  override async reorderChatSections(sectionIds: string[]): Promise<void> {
+    await this.writeOrganisation((mx) =>
+      mx.setAccountData(
+        MATRIX_WEB_SETTINGS,
+        withSectionOrder(readWebSettings(mx), sectionIds),
+      ),
+    );
+  }
+
+  override async deleteChatSection(sectionId: string): Promise<void> {
+    await this.writeOrganisation((mx) =>
+      mx.setAccountData(
+        MATRIX_WEB_SETTINGS,
+        withoutSection(readWebSettings(mx), sectionId),
+      ),
+    );
+  }
+
+  override async setSplitOtherChats(split: boolean): Promise<void> {
+    await this.writeOrganisation((mx) =>
+      mx.setAccountData(MATRIX_HUB_CHAT_LIST, { split_other_chats: split }),
+    );
   }
 
   async setChatNotificationLevel(
@@ -1092,8 +1264,9 @@ export class MatrixDriver extends Driver {
       id: roomId,
       encryption: "unknown",
       name: participantIds[0],
-      section: "all",
+      sectionId: null,
       kind: isDirect ? "direct" : "group",
+      isDirectMessage: true,
       participantIds,
       visual: isDirect
         ? { kind: "initials" }
@@ -4352,6 +4525,11 @@ export class MatrixDriver extends Driver {
       emitCurrent({ type: "chats:changed" });
     };
     const onTags = (_event: MatrixEvent, room: Room) => {
+      const pending = this.pendingPlaces.get(room.roomId);
+      // Even once it is written, an echo can have the new tag and the former.
+      if (pending && isRoomPlace(room, pending.place)) {
+        this.pendingPlaces.delete(room.roomId);
+      }
       emitCurrent({ type: "tags:changed", chatId: room.roomId });
     };
     const onAccountData = (event: MatrixEvent, room: Room) => {
@@ -4424,8 +4602,16 @@ export class MatrixDriver extends Driver {
     };
     this.publishPushRuleChanges = publishPushRuleChanges;
     const onClientAccountData = (event: MatrixEvent) => {
-      if (event.getType() === EventType.PushRules) {
+      const type = event.getType();
+      if (type === EventType.PushRules) {
         publishPushRuleChanges();
+      }
+      // A write of this session reports its result once, at its end.
+      if (
+        (type === MATRIX_WEB_SETTINGS || type === MATRIX_HUB_CHAT_LIST) &&
+        this.organisationWrites.count === 0
+      ) {
+        emitCurrent({ type: "sections:changed" });
       }
     };
     const onThreadNew = (thread: Thread, toStartOfTimeline: boolean) => {
@@ -4895,6 +5081,8 @@ export class MatrixDriver extends Driver {
     this.encryptionPreparedAt.clear();
     this.confirmedMainReadBoundaries.clear();
     this.pendingVisits.clear();
+    this.pendingPlaces.clear();
+    this.organisationWrites = noOrganisationWrites();
     this.visitedChatId = null;
   }
 

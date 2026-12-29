@@ -1,8 +1,7 @@
 .hub__left-panel {
-  --hub-lp-row-height: 32px;
   --hub-lp-radius: 4px;
   // The space between two conversations.
-  --hub-lp-row-gap: 6px;
+  --hub-lp-row-gap: 4px;
 
   display: flex;
   flex-direction: column;
@@ -32,14 +31,11 @@
     right: 0;
     left: 0;
     z-index: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
     padding: 16px 0 4px;
     background: var(--hub-lp-veil);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    // Shows once the list scrolls under the actions, as in the design.
+    // Shows once the list scrolls under the header, as in the design.
     border-bottom: 1px solid transparent;
     transition: border-color 350ms cubic-bezier(0.5, 0, 0.5, 1);
   }
@@ -62,7 +58,7 @@
     // The first rows start below the floating top, whose height LeftPanel.tsx
     // measures, and the final rows remain scrollable above the floating
     // footer. A focused row is scrolled clear of both.
-    padding: calc(var(--hub-lp-top-height, 0px) + 10px) 0 76px;
+    padding: calc(var(--hub-lp-top-height, 0px) + 11px) 0 76px;
     scroll-padding: var(--hub-lp-top-height, 0px) 0 76px;
     // Its scrollbar would run behind the top and the footer:
     // LeftPanelScrollbar draws one between them instead.
@@ -115,82 +111,22 @@
     opacity: 1;
   }
 
-  &__logo {
-    padding: 0 12px;
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 0 12px;
   }
 
   &__actions {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0 12px;
-  }
-
-  &__action {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    display: flex;
     align-items: center;
     gap: 4px;
-    height: var(--hub-lp-row-height);
-    width: 100%;
-    padding: 0 4px;
-    border-radius: var(--hub-lp-radius);
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    text-decoration: none;
 
-    &__icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 0 auto;
-      width: 24px;
-      height: 24px;
-      font-size: 16px;
-      color: var(--c--contextuals--content--semantic--neutral--secondary);
-    }
-
-    &__label {
-      font-size: 14px;
-      font-weight: 500;
-      line-height: 18px;
-      flex: 1 1 0;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &__shortcut {
-      flex: 0 0 auto;
-      margin-inline-start: auto;
-      color: var(--c--contextuals--content--semantic--disabled--primary);
-      font: inherit;
-      font-size: 12px;
-      line-height: 18px;
-      white-space: nowrap;
-      visibility: hidden;
-    }
-
-    &:hover {
-      background: var(
-        --c--contextuals--background--semantic--overlay--primary,
-        rgba(24, 27, 36, 0.05)
-      );
-
-      .hub__left-panel__action__shortcut {
-        visibility: visible;
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid
-        var(--c--contextuals--border--semantic--brand--primary, #3e5de7);
-      outline-offset: 2px;
+    &__separator {
+      width: 1px;
+      height: 12px;
+      background: var(--c--contextuals--border--surface--primary, #dfe2ea);
     }
   }
 
@@ -199,29 +135,34 @@
   }
 
   &__section {
-    color: var(--c--contextuals--content--semantic--neutral--secondary);
-
     display: flex;
     flex-direction: column;
     gap: 4px;
+    color: var(--c--contextuals--content--semantic--neutral--secondary);
+
+    &__header {
+      position: relative;
+      margin: 0 8px;
+    }
 
     &__heading {
       margin: 0;
       font: inherit;
     }
 
-    &__header {
+    // The whole header collapses the section, its title only being the start.
+    &__toggle {
       appearance: none;
       background: transparent;
       border: 0;
       cursor: pointer;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      gap: 2px;
       width: 100%;
       height: 24px;
-      padding: 0 12px;
+      // Clear of what shows at the end of the header.
+      padding: 0 30px 0 2px;
       border-radius: var(--hub-lp-radius);
       color: inherit;
       font: inherit;
@@ -230,41 +171,39 @@
       &:focus-visible {
         outline: 2px solid
           var(--c--contextuals--border--semantic--brand--primary, #3e5de7);
-        outline-offset: 2px;
       }
     }
 
     &__title {
-      flex: 1 1 0;
+      flex: 0 1 auto;
       min-width: 0;
       font-size: 12px;
       font-weight: 700;
       line-height: 16px;
-      color: var(--c--contextuals--content--semantic--neutral--secondary);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     &__chevron {
-      font-size: 16px;
-      width: 24px;
-      height: 24px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
       flex: 0 0 auto;
-      color: var(
-        --c--contextuals--content--semantic--neutral--secondary,
-        #555e74
-      );
+      color: var(--c--contextuals--content--semantic--neutral--tertiary);
+      opacity: 0;
       transition: transform 200ms ease;
+    }
 
-      img {
-        display: block;
-        width: 16px;
-        height: 16px;
-      }
+    &__header:hover &__chevron,
+    &__toggle:focus-visible &__chevron {
+      opacity: 1;
+    }
+
+    // Above the end of the rows, where theirs show.
+    &__state {
+      position: absolute;
+      top: 0;
+      right: 6px;
+      display: flex;
+      pointer-events: none;
     }
 
     &__panel {
@@ -279,7 +218,15 @@
       }
     }
 
+    // The last row keeps the space of the next one below it.
+    &[data-open="true"] {
+      margin-bottom: calc(-1 * var(--hub-lp-row-gap));
+    }
+
     &[data-open="false"] {
+      // Without its rows, nor the space above them.
+      gap: 0;
+
       .hub__left-panel__section__chevron {
         transform: rotate(-90deg);
       }
@@ -288,6 +235,19 @@
         grid-template-rows: 0fr;
       }
     }
+  }
+
+  &__all-read {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 140px;
+    margin: 24px auto 0;
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+    color: var(--c--contextuals--content--semantic--neutral--tertiary);
   }
 
   &__list {
@@ -309,28 +269,26 @@
     }
   }
 
-  // Shows the "more" button over the end of the row while it is hovered,
-  // focused from the keyboard or its menu is open; the name then ellipsizes
-  // before it.
+  // The "more" button takes the place of the state while the row is hovered,
+  // focused from the keyboard or its menu is open.
   &__item {
     position: relative;
 
     &:hover,
     &:has(:focus-visible),
     &:has(.hub__left-panel__chat--menu-open) {
-      // The button, its right padding and the 6px gap before it.
-      .hub__left-panel__chat {
-        padding-right: 36px;
-      }
-
       .hub__left-panel__chat__more {
         opacity: 1;
+      }
+
+      &:has(.hub__left-panel__chat__more) .hub__left-panel__chat__state {
+        visibility: hidden;
       }
     }
 
     // The "more" button is not inside the link: the row stays hovered while
     // the pointer is on it.
-    &:hover .hub__left-panel__chat:not(.hub__left-panel__chat--active) {
+    &:hover .hub__left-panel__chat {
       background: var(
         --c--contextuals--background--semantic--overlay--primary,
         rgba(24, 27, 36, 0.05)
@@ -343,19 +301,22 @@
     background: transparent;
     border: 0;
     cursor: pointer;
+    box-sizing: border-box;
     width: 100%;
+    min-height: 36px;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 6px 6px 6px 4px;
+    gap: 6px;
+    padding: 6px;
     border-radius: var(--hub-lp-radius);
     color: var(--c--contextuals--content--semantic--neutral--primary, #222631);
     font: inherit;
     text-align: left;
     text-decoration: none;
 
-    &:hover:not(&--active),
-    &--menu-open:not(&--active) {
+    &:hover,
+    &--active,
+    &--menu-open {
       background: var(
         --c--contextuals--background--semantic--overlay--primary,
         rgba(24, 27, 36, 0.05)
@@ -380,55 +341,12 @@
       opacity: 0;
     }
 
-    &--active {
-      background: var(
-        --c--contextuals--background--semantic--brand--primary,
-        #3e5de7
-      );
-      color: var(
-        --c--contextuals--content--semantic--neutral--on-neutral,
-        #eef1f4
-      );
-    }
-
-    &__dot {
-      flex: 0 0 auto;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(
-        --c--contextuals--content--semantic--brand--tertiary,
-        #3e5de7
-      );
-      visibility: hidden;
-
-      &--visible {
-        visibility: visible;
-      }
-
-      &--highlight {
-        background: var(
-          --c--contextuals--content--semantic--error--primary,
-          #ce0500
-        );
-      }
-    }
-
-    // Neither the brand nor the error color shows on the open chat's brand
-    // background: its dot, a mention included, is drawn like its name.
-    &--active &__dot {
-      background: var(
-        --c--contextuals--content--semantic--neutral--on-neutral,
-        #eef1f4
-      );
-    }
-
-    &__content {
-      flex: 1 1 0;
-      min-width: 0;
+    // Kept when empty: the name does not move when something shows there.
+    &__state {
+      flex: 0 0 24px;
       display: flex;
-      align-items: center;
-      gap: 6px;
+      height: 24px;
+      margin-left: -4px;
     }
 
     &__new-avatar {
@@ -451,16 +369,9 @@
       gap: 1px;
     }
 
-    &__title {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
-
     &__name {
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 18px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -469,19 +380,6 @@
       &--strong {
         font-weight: 700;
       }
-    }
-
-    &__muted {
-      flex: 0 0 auto;
-      color: var(
-        --c--contextuals--content--semantic--neutral--tertiary,
-        #626a80
-      );
-    }
-
-    // The tertiary color does not show on the open chat's brand background.
-    &--active &__muted {
-      color: inherit;
     }
 
     &__account {

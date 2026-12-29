@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  chatHref,
-  decorateChat,
-  decorateChatSections,
-  readChatRef,
-  sameChatRef,
-} from "../chatRefs";
+import { chatHref, decorateChat, readChatRef, sameChatRef } from "../chatRefs";
 
 describe("chatRefs", () => {
   it("decorates a local chat with account identity", () => {
     const chat = decorateChat("account-a", {
       id: "!room:server",
       name: "General",
-      section: "all",
+      sectionId: null,
       kind: "group",
+      isDirectMessage: false,
       participantIds: ["user-a", "user-b"],
       visual: { kind: "initials" },
     });
@@ -24,34 +19,6 @@ describe("chatRefs", () => {
       accountId: "account-a",
       chatId: "!room:server",
     });
-  });
-
-  it("decorates every section", () => {
-    const sections = decorateChatSections("account-a", {
-      favourites: [
-        {
-          id: "favourite",
-          name: "Favourite",
-          section: "favourites",
-          kind: "direct",
-          participantIds: ["user-fav"],
-          visual: { kind: "initials" },
-        },
-      ],
-      all: [
-        {
-          id: "all",
-          name: "All",
-          section: "all",
-          kind: "group",
-          participantIds: ["user-a", "user-b"],
-          visual: { kind: "initials" },
-        },
-      ],
-    });
-
-    expect(sections.favourites[0].ref.accountId).toBe("account-a");
-    expect(sections.all[0].ref.chatId).toBe("all");
   });
 
   it("round-trips Matrix-looking ids through query params", () => {

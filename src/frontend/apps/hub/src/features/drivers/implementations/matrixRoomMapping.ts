@@ -20,16 +20,11 @@ import {
   ChatInvitation,
   LocalChat,
 } from "../types";
+import { roomPlace } from "./matrixChatSections";
 import { mxcUrl, withoutOrganization } from "./matrixIdentity";
 import { lastActivityTimestamp } from "./matrixLastActivity";
 import { isRoomMuted, notificationLevelsOf } from "./matrixNotificationLevels";
 import { roomSecurity } from "@/features/matrix/roomSecurity";
-
-export const MATRIX_FAVOURITE_TAG = "m.favourite";
-
-/** Whether the current user tagged this joined room as a favourite. */
-export const isFavouriteRoom = (room: Room): boolean =>
-  Object.hasOwn(room.tags, MATRIX_FAVOURITE_TAG);
 
 /** Unstable type of `m.marked_unread`, used before MSC2867 was merged. */
 export const MATRIX_MARKED_UNREAD_UNSTABLE = "com.famedly.marked_unread";
@@ -332,8 +327,9 @@ export const matrixJoinedRoomToLocalChat = (
     ...(timestamp > 0
       ? { lastActivityAt: new Date(timestamp).toISOString() }
       : {}),
-    section: isFavouriteRoom(room) ? "favourites" : "all",
+    ...roomPlace(room),
     kind: isDirect ? "direct" : "group",
+    isDirectMessage: roomName === undefined,
     participantIds,
     visual: isDirect ? { kind: "initials" } : { kind: "icon", icon: "groups" },
     avatarUrl: isDirect
@@ -392,12 +388,13 @@ const matrixInviteRoomToLocalChat = (
   currentUserId: string | undefined,
 ): LocalChat => {
   const { invitation, invitedAtTs } = readInviteMetadata(room, currentUserId);
+  const roomName = explicitRoomName(room);
   return {
     id: room.roomId,
     // Without a name of its own, the room is named after its members, so
     // without their organization.
     name:
-      explicitRoomName(room) ||
+      roomName ||
       withoutOrganization(room.name) ||
       invitation.inviterName ||
       invitation.inviterId ||
@@ -405,9 +402,10 @@ const matrixInviteRoomToLocalChat = (
     ...(invitedAtTs > 0
       ? { lastActivityAt: new Date(invitedAtTs).toISOString() }
       : {}),
-    section: "all",
+    sectionId: null,
     // The invite event's direct marker when set; group otherwise (safe default).
     kind: invitation.isDirect ? "direct" : "group",
+    isDirectMessage: Boolean(invitation.isDirect) || roomName === undefined,
     // The inviter is the only participant an invite reliably exposes; invite
     // rooms are excluded from `getChatForUsers` resolution until accepted.
     participantIds: invitation.inviterId ? [invitation.inviterId] : [],

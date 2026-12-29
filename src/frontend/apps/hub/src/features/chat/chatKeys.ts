@@ -6,6 +6,9 @@ import type {
 
 export const chatKeys = {
   chatsOf: (accountId: AccountId) => ["chats", accountId] as const,
+  /** The user's sections of the conversation list. */
+  organisationOf: (accountId: AccountId) =>
+    ["chat-organisation", accountId] as const,
   unreadOf: (accountId: AccountId) => ["chat-unread", accountId] as const,
   noChat: () => ["chat", "none"] as const,
 
