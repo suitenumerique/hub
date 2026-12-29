@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Installs the unreleased UI Kit of a local checkout, to try it in the Hub:
+#
+#   bin/link-ui-kit ~/path/to/ui-kit
+#
+# Packs the packages as they would be published, rather than symlinking them:
+# a symlink brings its own copy of React and does not exist in the containers.
+# Run it again after each change in the UI Kit.
+set -euo pipefail
+
+UI_KIT="$(cd "${1:?Usage: bin/link-ui-kit <path to the ui-kit checkout>}" && pwd)"
+FRONTEND="$(cd "$(dirname "${BASH_SOURCE[0]}")/../src/frontend" && pwd)"
+VENDOR="${FRONTEND}/vendor"
+
+(cd "${UI_KIT}" && yarn build)
+
+rm -rf "${VENDOR}"
+mkdir -p "${VENDOR}"
+for name in ui-tokens ui-components; do
+  (cd "${UI_KIT}/packages/${name}" && npm pack --silent --pack-destination "${VENDOR}" >/dev/null)
+done
+
+# Yarn caches an archive by its name: the checksum makes each build a new one.
+UI_KIT_VENDOR="${VENDOR}" UI_KIT_FRONTEND="${FRONTEND}" node <<'JS'
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const { UI_KIT_VENDOR: vendor, UI_KIT_FRONTEND: frontend } = process.env;
+const archives = {};
+for (const file of fs.readdirSync(vendor)) {
+  const name = file.includes("ui-tokens") ? "ui-tokens" : "ui-components";
+  const hash = createHash("sha256")
+    .update(fs.readFileSync(path.join(vendor, file)))
+    .digest("hex")
+    .slice(0, 10);
+  archives[name] = `${name}-${hash}.tgz`;
+  fs.renameSync(path.join(vendor, file), path.join(vendor, archives[name]));
+}
+
+const edit = (file, change) => {
+  const target = path.join(frontend, file);
+  const json = JSON.parse(fs.readFileSync(target, "utf8"));
+  change(json);
+  fs.writeFileSync(target, `${JSON.stringify(json, null, 2)}\n`);
+};
+edit("apps/hub/package.json", (json) => {
+  json.dependencies["@gouvfr-lasuite/ui-components"] =
+    `file:../../vendor/${archives["ui-components"]}`;
+});
+edit("package.json", (json) => {
+  json.resolutions["@gouvfr-lasuite/ui-tokens"] =
+    `file:./vendor/${archives["ui-tokens"]}`;
+});
+JS
+
+cd "${FRONTEND}/../.."
+# The cache outlives the container: later runs only download what changed.
+mkdir -p data/cache/yarn
+DOCKER_USER="$(id -u):$(id -g)" docker compose run --rm \
+  -e YARN_CACHE_FOLDER=/app/data/cache/yarn \
+  -w /app/src/frontend node yarn install
+echo "UI Kit linked. Delete apps/hub/.next* if a dev server was running."

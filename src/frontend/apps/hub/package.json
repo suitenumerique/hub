@@ -18,7 +18,7 @@
     "yarn": "1.22.22"
   },
   "dependencies": {
-    "@gouvfr-lasuite/ui-components": "1.5.0",
+    "@gouvfr-lasuite/ui-components": "file:../../vendor/ui-components-619edfd380.tgz",
     "@lobehub/fluent-emoji-flat": "1.1.0",
     "@matrix-org/matrix-sdk-crypto-wasm": "^19.3.1",
     "@tanstack/react-query": "5.90.10",

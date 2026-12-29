@@ -98,3 +98,6 @@ CLAUDE.md
 
 # Cursor rules
 .cursorrules
+
+# Archives of an unreleased UI Kit, see bin/link-ui-kit
+/src/frontend/vendor/

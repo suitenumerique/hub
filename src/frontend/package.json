@@ -47,7 +47,8 @@
     "react-dom": "19.2.4",
     "serialize-javascript": "7.0.5",
     "typescript": "5.9.3",
-    "wrap-ansi": "10.0.0"
+    "wrap-ansi": "10.0.0",
+    "@gouvfr-lasuite/ui-tokens": "file:./vendor/ui-tokens-a8d09513ec.tgz"
   },
   "packageManager": "yarn@1.22.22"
 }
