@@ -1,7 +1,7 @@
 import type { ChatComposedMessage } from "@/features/drivers/types";
 
 import { userPermalink } from "../mentionPermalinks";
-import { type ComposerDraft, draftSegments } from "./composerDraft";
+import { type ComposerDraft, draftSegments, plainDraft } from "./composerDraft";
 import {
   isPlainMarkdown,
   markdownToHtml,
@@ -25,7 +25,8 @@ const escapeLinkText = (name: string): string =>
 export const serializeComposerDraft = (
   draft: ComposerDraft,
 ): ChatComposedMessage => {
-  const markdown = draftSegments(draft)
+  const plain = plainDraft(draft);
+  const markdown = draftSegments(plain)
     .map(({ text, mention }) =>
       mention
         ? `[${escapeLinkText(mention.name)}](${userPermalink(mention.userId)})`
@@ -48,7 +49,7 @@ export const serializeComposerDraft = (
     ...new Set(draft.mentions.map((mention) => mention.userId)),
   ];
   return {
-    content: draft.text,
+    content: plain.text,
     ...(htmlContent ? { htmlContent } : {}),
     ...(mentionedUserIds.length > 0 ? { mentionedUserIds } : {}),
   };

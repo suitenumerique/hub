@@ -3,6 +3,8 @@ import type { ChatRef } from "@/features/drivers/types";
 import {
   type ComposerDraft,
   EMPTY_DRAFT,
+  fieldDraft,
+  plainDraft,
   validateMentions,
 } from "./composerDraft";
 
@@ -28,7 +30,7 @@ export const loadComposerDraft = (key: string): ComposerDraft => {
     if (typeof text !== "string" || !Array.isArray(mentions)) {
       return EMPTY_DRAFT;
     }
-    return { text, mentions: validateMentions(mentions, text) };
+    return fieldDraft({ text, mentions: validateMentions(mentions, text) });
   } catch {
     // An unreadable draft is no draft.
     return EMPTY_DRAFT;
@@ -39,7 +41,10 @@ export const loadComposerDraft = (key: string): ComposerDraft => {
 export const saveComposerDraft = (key: string, draft: ComposerDraft) => {
   try {
     if (draft.text.trim()) {
-      localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(draft));
+      localStorage.setItem(
+        `${STORAGE_PREFIX}${key}`,
+        JSON.stringify(plainDraft(draft)),
+      );
     } else {
       localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
     }

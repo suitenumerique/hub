@@ -2,13 +2,16 @@
  * The composer's draft: the textarea's text plus the mentions it holds, as
  * ranges of that text. A mention is the person's name typed out; editing
  * inside it turns it back into plain text, as with Element's pills.
+ *
+ * In the textarea, blanks before the name leave room for the avatar drawn
+ * there (`fieldDraft`). A stored draft has the names alone (`plainDraft`).
  */
 
 export type ComposerMention = {
   start: number;
   end: number;
   userId: string;
-  /** The text the range covers: the name inserted for that person. */
+  /** The name inserted for that person, without the room of the avatar. */
   name: string;
 };
 
@@ -19,6 +22,17 @@ export type ComposerDraft = {
 };
 
 export const EMPTY_DRAFT: ComposerDraft = { text: "", mentions: [] };
+
+/**
+ * As wide as an avatar and its gap, never apart from the name. Nobody types
+ * two of these blanks in a row, which tells what an edited mention left.
+ */
+export const AVATAR_ROOM = "\u2007\u2007\u202f\u202f\u202f";
+const ROOM_LEFTOVER = /[\u2007\u202f]{2,}/g;
+
+/** Part of the textarea's text, to copy elsewhere. */
+export const withoutAvatarRoom = (text: string) =>
+  text.replace(ROOM_LEFTOVER, "");
 
 /** `removed` characters at `at` replaced by `added` new ones. */
 export type TextChange = { at: number; removed: number; added: number };
@@ -102,8 +116,24 @@ export const validateMentions = (
   text: string,
 ): ComposerMention[] =>
   mentions.filter(
-    (mention) => text.slice(mention.start, mention.end) === mention.name,
+    ({ start, end, name }) =>
+      withoutAvatarRoom(text.slice(start, end)) === name,
   );
+
+/** The room of an avatar whose mention was edited into plain text. */
+export const findRoomLeftover = ({
+  text,
+  mentions,
+}: ComposerDraft): { start: number; end: number } | null => {
+  for (const match of text.matchAll(ROOM_LEFTOVER)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (!rangeHasMention(mentions, start, end)) {
+      return { start, end };
+    }
+  }
+  return null;
+};
 
 /** The mention a Backspace at `caret` would cut into. */
 export const mentionBefore = (
@@ -153,8 +183,10 @@ export const expandRangeToMentions = (
 
 /** The draft without its surrounding whitespace, mentions kept in place. */
 export const trimDraft = (draft: ComposerDraft): ComposerDraft => {
-  const text = draft.text.trim();
-  const leading = draft.text.length - draft.text.trimStart().length;
+  const blank = draft.text.length - draft.text.trimStart().length;
+  // The room of an avatar is blank too, but belongs to its mention.
+  const leading = Math.min(blank, draft.mentions[0]?.start ?? blank);
+  const text = draft.text.slice(leading).trimEnd();
   return {
     text,
     mentions: draft.mentions.flatMap((mention) =>
@@ -209,3 +241,30 @@ export const draftSegments = (draft: ComposerDraft): DraftSegment[] => {
   }
   return segments;
 };
+
+const rewriteMentions = (
+  draft: ComposerDraft,
+  write: (name: string) => string,
+): ComposerDraft => {
+  let text = "";
+  const mentions: ComposerMention[] = [];
+  for (const segment of draftSegments(draft)) {
+    const start = text.length;
+    // An undo brings the room of an avatar back without its mention.
+    text += segment.mention
+      ? write(segment.mention.name)
+      : withoutAvatarRoom(segment.text);
+    if (segment.mention) {
+      mentions.push({ ...segment.mention, start, end: text.length });
+    }
+  }
+  return { text, mentions };
+};
+
+/** The draft as the textarea holds it, with room for the avatars. */
+export const fieldDraft = (draft: ComposerDraft): ComposerDraft =>
+  rewriteMentions(draft, (name) => `${AVATAR_ROOM}${name}`);
+
+/** The draft as a message reads, each mention being the name alone. */
+export const plainDraft = (draft: ComposerDraft): ComposerDraft =>
+  rewriteMentions(draft, (name) => name);

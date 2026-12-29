@@ -120,11 +120,6 @@
 
   .hub__avatar {
     vertical-align: top;
-    width: 18px;
-    height: 18px;
-    font-size: 8px;
-    // Copying the message copies the name, not the initials.
-    user-select: none;
   }
 
   // A long name wraps with the text.
@@ -132,4 +127,13 @@
     overflow: visible;
     white-space: inherit;
   }
+}
+
+// The kit's mentions show an 18px avatar.
+.c__mention--user .hub__avatar {
+  width: 18px;
+  height: 18px;
+  font-size: 8px;
+  // Copying the message copies the name, not the initials.
+  user-select: none;
 }

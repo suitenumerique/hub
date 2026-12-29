@@ -1,5 +1,5 @@
-// Text metrics the textarea and its mention highlight layer share, so each
-// highlight lands under its name.
+// Text metrics the textarea and its backdrop share, so each character is
+// painted where the textarea places the caret and the selection.
 @mixin composer-text-metrics {
   box-sizing: border-box;
   margin: 0;
@@ -245,9 +245,9 @@
     position: relative;
   }
 
-  // Repeats the text invisibly behind the textarea to paint the mentions. With
-  // emojis, it draws the text, Fluent emojis included, and the textarea's own
-  // glyphs vanish: only its caret and a see-through selection stay.
+  // Draws the text behind the textarea, mentions and Fluent emojis included.
+  // The textarea's own glyphs vanish: only its caret and a see-through
+  // selection stay.
   &__backdrop {
     @include composer-text-metrics;
     position: absolute;
@@ -259,20 +259,30 @@
     user-select: none;
   }
 
-  &__mention {
-    border-radius: 4px;
-    background: var(
-      --c--contextuals--background--semantic--brand--secondary,
-      #dde3fc
-    );
-    // Room around the name without moving the text.
-    box-shadow:
-      -2px 0 0 0
-        var(--c--contextuals--background--semantic--brand--secondary, #dde3fc),
-      2px 0 0 0
-        var(--c--contextuals--background--semantic--brand--secondary, #dde3fc);
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
+  // The kit's mention, laid out like the textarea's text: the name takes the
+  // same width and wraps the same way, and the avatar stands in the room left
+  // before it.
+  &__mention.c__mention {
+    display: inline;
+    padding: 0;
+    font: inherit;
+
+    .c__mention__icon {
+      position: absolute;
+      display: inline-flex;
+      transform: translateX(calc(-100% - 3px));
+    }
+
+    .c__mention__label {
+      overflow: visible;
+      white-space: inherit;
+      // Looks like the kit's medium weight, whose letters are wider.
+      -webkit-text-stroke: 0.25px;
+    }
+  }
+
+  &__editor:not([data-painted]) &__mention {
+    color: transparent;
   }
 
   &__input {
@@ -311,11 +321,11 @@
     }
   }
 
-  &__editor[data-emoji] &__backdrop {
+  &__editor[data-painted] &__backdrop {
     color: var(--c--contextuals--content--semantic--neutral--primary, #222631);
   }
 
-  &__editor[data-emoji] &__input {
+  &__editor[data-painted] &__input {
     color: transparent;
     caret-color: var(
       --c--contextuals--content--semantic--neutral--primary,

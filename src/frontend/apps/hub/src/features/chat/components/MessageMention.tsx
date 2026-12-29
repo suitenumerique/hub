@@ -1,11 +1,8 @@
-import { MentionUser } from "@gouvfr-lasuite/ui-components";
-
 import type { ChatRef } from "@/features/drivers/types";
-import { hashAvatarColor } from "@/features/ui/components/avatar/palette";
 
 import { useMentionedMember } from "../hooks/useMentionedMember";
 
-import { ChatUserAvatar } from "./ChatUserAvatar";
+import { UserMention } from "./UserMention";
 
 type MessageMentionProps = {
   chatRef: ChatRef;
@@ -24,26 +21,17 @@ export const MessageMention = ({
   isOnBrand,
 }: MessageMentionProps) => {
   const member = useMentionedMember(chatRef, userId);
-  const name = member?.rawName ?? member?.name ?? text.replace(/^@/, "");
 
   return (
-    <MentionUser
+    <UserMention
       className="hub__message-mention"
       title={userId}
-      fullName={name}
+      accountId={chatRef.accountId}
+      userId={userId}
+      avatarUrl={member?.avatarUrl}
+      fullName={member?.rawName ?? member?.name ?? text.replace(/^@/, "")}
       isDirect={member?.isCurrentUser}
       isOnBrand={isOnBrand}
-      icon={
-        <ChatUserAvatar
-          accountId={chatRef.accountId}
-          user={{
-            name,
-            avatarUrl: member?.avatarUrl,
-            color: hashAvatarColor(userId),
-          }}
-          size="xs"
-        />
-      }
     />
   );
 };

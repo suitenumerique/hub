@@ -1,5 +1,7 @@
 import {
   type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type RefObject,
   type SetStateAction,
@@ -10,18 +12,21 @@ import {
 } from "react";
 
 import {
+  AVATAR_ROOM,
   type ComposerDraft,
   type ComposerMention,
   diffAtCaret,
   diffTexts,
   EMPTY_DRAFT,
   expandRangeToMentions,
+  findRoomLeftover,
   mentionAfter,
   mentionAround,
   mentionBefore,
   shiftMentions,
   type TextChange,
   validateMentions,
+  withoutAvatarRoom,
 } from "../composer/composerDraft";
 import {
   loadComposerDraft,
@@ -30,6 +35,17 @@ import {
 
 /** Texts seen recently with their mentions, so undo and redo bring pills back. */
 const HISTORY_SIZE = 100;
+
+/** What is selected without the room of its avatars, `null` if it has none. */
+const selectionWithoutRoom = ({
+  value,
+  selectionStart,
+  selectionEnd,
+}: HTMLTextAreaElement): string | null => {
+  const selected = value.slice(selectionStart, selectionEnd);
+  const text = withoutAvatarRoom(selected);
+  return text === selected ? null : text;
+};
 
 const withMention = (
   mentions: readonly ComposerMention[],
@@ -66,11 +82,15 @@ export const useComposerDraft = (
   const draftRef = useRef(draft);
   const storageKeyRef = useRef(storageKey);
   storageKeyRef.current = storageKey;
-  const historyRef = useRef(new Map<string, readonly ComposerMention[]>());
+  const historyRef = useRef(
+    new Map<string, readonly ComposerMention[]>([[draft.text, draft.mentions]]),
+  );
   const pendingMentionRef = useRef<ComposerMention | null>(null);
   // A draft found at mount is continued from its end.
   const pendingCaretRef = useRef<number | null>(draft.text.length || null);
   const isPointerDownRef = useRef(false);
+  /** The arrow moving the caret by words, if the last key did. */
+  const wordArrowRef = useRef<string | null>(null);
 
   const setDraft = useCallback((next: SetStateAction<ComposerDraft>) => {
     const value = typeof next === "function" ? next(draftRef.current) : next;
@@ -97,36 +117,6 @@ export const useComposerDraft = (
       inputRef.current?.setSelectionRange(caret, caret);
     }
   }, [draft, inputRef]);
-
-  const onChange = useCallback(
-    (event: ChangeEvent<HTMLTextAreaElement>): ComposerDraft => {
-      const input = event.currentTarget;
-      const text = input.value;
-      const previous = draftRef.current;
-      const inputType = (event.nativeEvent as InputEvent).inputType ?? "";
-      let mentions: ComposerMention[];
-      const remembered = inputType.startsWith("history")
-        ? historyRef.current.get(text)
-        : undefined;
-      if (remembered) {
-        mentions = [...remembered];
-      } else {
-        const change =
-          diffAtCaret(previous.text, text, input.selectionEnd ?? text.length) ??
-          diffTexts(previous.text, text);
-        mentions = shiftMentions(previous.mentions, change);
-      }
-      const pending = pendingMentionRef.current;
-      pendingMentionRef.current = null;
-      if (pending) {
-        mentions = withMention(mentions, pending);
-      }
-      const next = { text, mentions: validateMentions(mentions, text) };
-      setDraft(next);
-      return next;
-    },
-    [setDraft],
-  );
 
   /** Replaces `start`–`end` with `replacement`, keeping native undo. */
   const replaceRange = useCallback(
@@ -161,6 +151,54 @@ export const useComposerDraft = (
     [inputRef, setDraft],
   );
 
+  /** Takes the room of an avatar away once its mention is plain text. */
+  const removeRoomLeftover = useCallback(() => {
+    const input = inputRef.current;
+    const leftover = findRoomLeftover(draftRef.current);
+    if (!input || !leftover || input.value !== draftRef.current.text) {
+      return;
+    }
+    const { start, end } = leftover;
+    const caret = input.selectionEnd;
+    replaceRange(start, end, "");
+    const moved = caret - Math.max(0, Math.min(caret, end) - start);
+    input.setSelectionRange(moved, moved);
+  }, [inputRef, replaceRange]);
+
+  const onChange = useCallback(
+    (event: ChangeEvent<HTMLTextAreaElement>): ComposerDraft => {
+      const input = event.currentTarget;
+      const text = input.value;
+      const previous = draftRef.current;
+      const { inputType = "", isComposing } = event.nativeEvent as InputEvent;
+      const isHistory = inputType.startsWith("history");
+      let mentions: ComposerMention[];
+      const remembered = isHistory ? historyRef.current.get(text) : undefined;
+      if (remembered) {
+        mentions = [...remembered];
+      } else {
+        const change =
+          diffAtCaret(previous.text, text, input.selectionEnd ?? text.length) ??
+          diffTexts(previous.text, text);
+        mentions = shiftMentions(previous.mentions, change);
+      }
+      const pending = pendingMentionRef.current;
+      pendingMentionRef.current = null;
+      if (pending) {
+        mentions = withMention(mentions, pending);
+      }
+      const next = { text, mentions: validateMentions(mentions, text) };
+      setDraft(next);
+      if (!isHistory && !isComposing && findRoomLeftover(next)) {
+        // Once this input event is over: the controlled textarea would put
+        // the text back.
+        queueMicrotask(removeRoomLeftover);
+      }
+      return next;
+    },
+    [removeRoomLeftover, setDraft],
+  );
+
   /** Writes a mention of `userId` over `start`–`end`, then `suffix`. */
   const insertMention = useCallback(
     (
@@ -169,20 +207,49 @@ export const useComposerDraft = (
       { userId, name }: { userId: string; name: string },
       suffix: string,
     ) => {
+      const text = `${AVATAR_ROOM}${name}`;
       pendingMentionRef.current = {
         start,
-        end: start + name.length,
+        end: start + text.length,
         userId,
         name,
       };
-      replaceRange(start, end, `${name}${suffix}`);
+      replaceRange(start, end, `${text}${suffix}`);
     },
     [replaceRange],
   );
 
+  /** Copies or cuts mentions as names, without the room of their avatars. */
+  const onCopy = useCallback(
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      const input = event.currentTarget;
+      const text = selectionWithoutRoom(input);
+      if (text === null) {
+        return;
+      }
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", text);
+      if (event.type === "cut" && !input.readOnly) {
+        replaceRange(input.selectionStart, input.selectionEnd, "");
+      }
+    },
+    [replaceRange],
+  );
+
+  /** The same for the selection dragged elsewhere. */
+  const onDragStart = useCallback((event: DragEvent<HTMLTextAreaElement>) => {
+    const text = selectionWithoutRoom(event.currentTarget);
+    if (text !== null) {
+      event.dataTransfer.setData("text/plain", text);
+    }
+  }, []);
+
   /** Deletes mentions whole and steps the caret over them. Returns true when handled. */
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+      const isArrow = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      wordArrowRef.current =
+        isArrow && (event.altKey || event.ctrlKey) ? event.key : null;
       const { mentions, text } = draftRef.current;
       if (mentions.length === 0) {
         return false;
@@ -239,7 +306,10 @@ export const useComposerDraft = (
     [replaceRange],
   );
 
-  /** Moves a caret placed inside a mention to its nearest edge. */
+  /**
+   * Moves a caret placed inside a mention to its nearest edge, or past it when
+   * the caret moves by words: it would come back to the edge it left.
+   */
   const snapCaret = useCallback(() => {
     const input = inputRef.current;
     if (!input || input.selectionStart !== input.selectionEnd) {
@@ -248,10 +318,10 @@ export const useComposerDraft = (
     const caret = input.selectionStart;
     const mention = mentionAround(draftRef.current.mentions, caret);
     if (mention) {
-      const edge =
-        caret - mention.start < mention.end - caret
-          ? mention.start
-          : mention.end;
+      const goesToStart = wordArrowRef.current
+        ? wordArrowRef.current === "ArrowLeft"
+        : caret - mention.start < mention.end - caret;
+      const edge = goesToStart ? mention.start : mention.end;
       input.setSelectionRange(edge, edge);
     }
   }, [inputRef]);
@@ -265,6 +335,7 @@ export const useComposerDraft = (
 
   const onPointerDown = useCallback(() => {
     isPointerDownRef.current = true;
+    wordArrowRef.current = null;
   }, []);
 
   const onPointerUp = useCallback(() => {
@@ -277,6 +348,8 @@ export const useComposerDraft = (
     draftRef,
     setDraft,
     onChange,
+    onCopy,
+    onDragStart,
     onKeyDown,
     onSelect,
     onPointerDown,

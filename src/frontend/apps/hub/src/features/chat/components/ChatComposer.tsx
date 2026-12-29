@@ -30,6 +30,7 @@ import { MAX_PENDING_ATTACHMENTS } from "../attachments";
 import {
   type ComposerDraft,
   EMPTY_DRAFT,
+  fieldDraft,
   joinDrafts,
   rangeHasMention,
   trimDraft,
@@ -197,6 +198,8 @@ export const ChatComposer = ({
     draftRef,
     setDraft,
     onChange: onDraftChange,
+    onCopy,
+    onDragStart,
     onKeyDown: onDraftKeyDown,
     onSelect: onDraftSelect,
     onPointerDown,
@@ -301,7 +304,7 @@ export const ChatComposer = ({
     if (input.value) {
       input.style.height = `${input.scrollHeight}px`;
     }
-    // The mention highlights wrap and scroll like the text above them.
+    // The backdrop wraps and scrolls like the text above it.
     editorRef.current?.style.setProperty(
       "--hub-composer-scrollbar-width",
       `${input.offsetWidth - input.clientWidth}px`,
@@ -372,19 +375,20 @@ export const ChatComposer = ({
       return;
     }
     wasEditingRef.current = true;
-    setDraft({
+    const edited = fieldDraft({
       text: editDraft.content,
       mentions: mentionsFromFormattedBody(
         editDraft.content,
         editDraft.htmlContent,
       ),
     });
+    setDraft(edited);
     const raf = requestAnimationFrame(() => {
       if (document.querySelector('[role="dialog"]')) return;
       inputRef.current?.focus();
       inputRef.current?.setSelectionRange(
-        editDraft.content.length,
-        editDraft.content.length,
+        edited.text.length,
+        edited.text.length,
       );
     });
     return () => cancelAnimationFrame(raf);
@@ -598,6 +602,7 @@ export const ChatComposer = ({
     count: MAX_PENDING_ATTACHMENTS,
   });
   const submitLabel = editDraft ? t("Save changes") : t("Send message");
+  const hasBackdrop = draft.mentions.length > 0 || draftHasEmoji;
 
   const cancelEdit = useCallback(() => {
     void onTypingActivity?.(false);
@@ -665,10 +670,14 @@ export const ChatComposer = ({
               className="hub__chat-composer__editor"
               ref={editorRef}
               // A disabled textarea draws its own, greyed text.
-              data-emoji={(draftHasEmoji && !disabled) || undefined}
+              data-painted={(hasBackdrop && !disabled) || undefined}
             >
-              {(draft.mentions.length > 0 || draftHasEmoji) && (
-                <ComposerMentionBackdrop ref={backdropRef} draft={draft} />
+              {hasBackdrop && (
+                <ComposerMentionBackdrop
+                  ref={backdropRef}
+                  draft={draft}
+                  source={mentions}
+                />
               )}
               <textarea
                 ref={inputRef}
@@ -703,6 +712,9 @@ export const ChatComposer = ({
                   autocomplete.onBlur();
                   shortcodes.onBlur();
                 }}
+                onCopy={onCopy}
+                onCut={onCopy}
+                onDragStart={onDragStart}
                 onPointerDown={onPointerDown}
                 onPointerUp={onPointerUp}
                 onScroll={(event) => {
