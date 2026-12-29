@@ -27,9 +27,20 @@ and this project adheres to
   "New chat" page, still shown to someone without any chat.
 - 🌐(frontend) Name the emojis compared to verify a device in the interface
   language, with the names of the Matrix specification.
+- ✨(frontend) Organise the chats in sections of one's own, shared with Tchap:
+  create, rename, reorder and delete them, and move chats from the "more" menu
+  or with drag and drop. Their chats, and the favourites, are sorted by name
+  until one is moved. #177
+- ✨(frontend) Tell unread mentions from other unread messages in the chat list
+  and in the threads, and list the unread chats only. #177
+- ✨(frontend) Add a setting to list direct chats and groups separately, kept on
+  the account. #177
 
 ### Changed
 
+- 💄(frontend) Show who is mentioned with their avatar, and highlight one's own
+  mentions. #177
+- 💄(frontend) Rename the "General" tab of the settings to "Appearance". #177
 - 💄(frontend) Space the buttons of the "Chat connection interrupted" screen,
   which touched each other. #153
 - ⬆️(docker) Run Synapse 1.162.0 in the local Matrix stack, which migrates its
