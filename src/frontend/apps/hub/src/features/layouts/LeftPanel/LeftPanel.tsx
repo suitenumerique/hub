@@ -258,8 +258,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
 
         <div ref={footerRef} className="hub__left-panel__footer">
           <AccountSelector />
-          {/* The app version is shown nowhere else. Above: the panel clips what
-            overflows its right edge, where the left placement flips to. */}
+          {/* The app version is shown nowhere else. */}
           <Tooltip
             content={t("App Version {{version}}", { version: APP_VERSION })}
             placement="top"

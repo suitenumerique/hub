@@ -9,13 +9,14 @@
   height: 100dvh;
   min-height: 0;
   padding: 0;
-  overflow: hidden;
   background: var(--c--contextuals--background--surface--tertiary, #f6f8f9);
   border-right: 1px solid
     var(--c--contextuals--border--surface--primary, #dfe2ea);
   font-family: var(--c--globals--font--families--base, "Marianne", sans-serif);
   color: var(--c--contextuals--content--semantic--neutral--primary, #222631);
   position: relative;
+  // Its tooltips extend over the chat beside it, whatever floats there.
+  z-index: 10;
 
   // The top and the footer float over the list, which passes under their
   // translucent, blurred background.

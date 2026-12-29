@@ -49,6 +49,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) Show the tooltips of the left panel in full, over the chat.
 - 🐛(frontend) List the direct messages created or accepted in the Hub among the
   people in Tchap and Element, no longer among the rooms.
 - 🐛(frontend) Ask the browser to keep the Hub's data when disk space runs
