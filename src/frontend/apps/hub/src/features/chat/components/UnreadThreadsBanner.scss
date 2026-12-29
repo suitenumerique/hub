@@ -41,6 +41,10 @@
 
   &__open {
     color: var(--c--contextuals--content--semantic--brand--tertiary, #3e5de7);
+
+    &--mention {
+      color: var(--c--contextuals--content--semantic--error--tertiary, #ca2840);
+    }
   }
 
   &__mark {

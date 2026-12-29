@@ -163,6 +163,17 @@ export const replaceRootMessageInPages = (
   rootMessage: ChatMessage,
 ): ChatMessagesData => replaceMessageInPages(data, rootMessage.id, rootMessage);
 
+/** What a thread shows as unread, its mentions included. */
+export type ThreadUnread = Pick<
+  ChatThreadSummary,
+  "unreadCount" | "mentionCount"
+>;
+
+export const unreadOf = ({
+  unreadCount,
+  mentionCount,
+}: ThreadUnread): ThreadUnread => ({ unreadCount, mentionCount });
+
 export const patchRootThreadSummary = (
   data: ChatMessagesData,
   rootMessageId: string,
@@ -269,6 +280,7 @@ export const mergeRootThreadSummary = (
                       message.thread?.unreadCount ?? 0,
                       thread.unreadCount,
                     ),
+                    mentionCount: message.thread?.mentionCount,
                   },
                 }
               : message,

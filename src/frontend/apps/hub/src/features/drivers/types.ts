@@ -268,6 +268,8 @@ export type ChatThreadSummary = {
   replyCount: number;
   /** Replies the current user has not read yet. `0` when fully read. */
   unreadCount: number;
+  /** Unread replies that mention the current user. Absent when none does. */
+  mentionCount?: number;
 };
 
 /**
@@ -426,6 +428,8 @@ export type ChatThread = {
   replyCount: number;
   /** Replies the current user has not read yet. `0` when fully read. */
   unreadCount: number;
+  /** Unread replies that mention the current user. Absent when none does. */
+  mentionCount?: number;
 };
 
 /**

@@ -552,6 +552,7 @@ export const ChatBubble = (props: ChatBubbleProps) => {
           {props.content && (
             <div className="hub__chat-bubble__caption">
               <MessageContent
+                chatRef={chatRef}
                 content={props.content}
                 htmlContent={props.htmlContent}
               />
@@ -560,8 +561,10 @@ export const ChatBubble = (props: ChatBubbleProps) => {
         </>
       ) : (
         <MessageContent
+          chatRef={chatRef}
           content={props.content}
           htmlContent={props.htmlContent}
+          isOnBrand={props.variant === "sent"}
         />
       )}
       <MessageHoverToolbar

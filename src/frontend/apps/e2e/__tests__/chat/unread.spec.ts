@@ -415,7 +415,7 @@ test.describe("Unread threads and the conversation dot", () => {
     await expect(bobChat.timeline.unreadSeparator).toHaveCount(0);
   });
 
-  test("a mention in a thread shows until the conversation opens", async ({
+  test("a mention in a thread shows until its thread is read", async ({
     people,
     hub,
   }) => {
@@ -436,9 +436,19 @@ test.describe("Unread threads and the conversation dot", () => {
     });
     await bobChat.leftPanel.expectMention(alice.displayName);
 
-    await bobChat.openConversation(alice.displayName);
-    await bobChat.leftPanel.expectRead(alice.displayName);
-    await bobChat.threads.expectUnreadThreadsBanner("1 unread thread");
+    await test.step("opening the conversation keeps it", async () => {
+      await bobChat.openConversation(alice.displayName);
+      await bobChat.threads.expectUnreadThreadsBanner("1 unread thread");
+      await bobChat.leftPanel.expectMention(alice.displayName);
+    });
+
+    await test.step("reading its thread removes it", async () => {
+      await bobChat.threads.unreadBanner
+        .getByRole("button", { name: /unread thread/ })
+        .click();
+      await bobChat.threads.expectThread(root);
+      await bobChat.leftPanel.expectRead(alice.displayName);
+    });
 
     await test.step("a next reply brings the dot back, not the mention", async () => {
       await bobChat.openConversation(carol.displayName);

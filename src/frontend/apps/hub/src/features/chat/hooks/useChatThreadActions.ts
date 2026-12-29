@@ -15,6 +15,8 @@ import type {
 
 import { chatKeys } from "../chatKeys";
 
+import { type ThreadUnread, unreadOf } from "./chatCompositionCache";
+
 type ChatMessagesData = InfiniteData<ChatMessagesPage>;
 
 type ThreadMatcher = (threadId: string) => boolean;
@@ -24,10 +26,12 @@ type ReadContext = {
   unreadThreadsKey: QueryKey;
   messagesKey: QueryKey;
   affectedThreadIds: string[];
-  previousThreadUnread: Record<string, number>;
+  previousThreadUnread: Record<string, ThreadUnread>;
   previousUnreadThreads: ChatThread[];
-  previousRootUnread: Record<string, number>;
+  previousRootUnread: Record<string, ThreadUnread>;
 };
+
+const THREAD_READ: ThreadUnread = { unreadCount: 0, mentionCount: undefined };
 
 /**
  * Clears the unread badge of the matching threads' root messages across every
@@ -55,7 +59,7 @@ const clearThreadBadges = (
         message.thread !== undefined &&
         message.thread.unreadCount !== 0 &&
         matches(message.thread.id)
-          ? { ...message, thread: { ...message.thread, unreadCount: 0 } }
+          ? { ...message, thread: { ...message.thread, ...THREAD_READ } }
           : message,
       ),
     };
@@ -65,20 +69,20 @@ const clearThreadBadges = (
 const rootUnreadByThreadId = (
   data: ChatMessagesData | undefined,
   matches: ThreadMatcher,
-): Record<string, number> =>
+): Record<string, ThreadUnread> =>
   Object.fromEntries(
     (data?.pages ?? [])
       .flatMap((page) => page.messages)
       .flatMap((message) => (message.thread ? [message.thread] : []))
       .filter((thread) => matches(thread.id))
-      .map((thread) => [thread.id, thread.unreadCount]),
+      .map((thread) => [thread.id, unreadOf(thread)]),
   );
 
 /** Restore only badges still carrying our optimistic zero. */
 const restoreThreadBadges = (
   data: ChatMessagesData,
   affectedThreadIds: Set<string>,
-  previousUnread: Record<string, number>,
+  previousUnread: Record<string, ThreadUnread>,
 ): ChatMessagesData => ({
   ...data,
   pages: data.pages.map((page) => ({
@@ -95,7 +99,7 @@ const restoreThreadBadges = (
       }
       return {
         ...message,
-        thread: { ...thread, unreadCount: previousUnread[thread.id] },
+        thread: { ...thread, ...previousUnread[thread.id] },
       };
     }),
   })),
@@ -140,7 +144,7 @@ export const useChatThreadActions = (
     const previousThreadUnread = Object.fromEntries(
       (previousThreads ?? [])
         .filter((thread) => matches(thread.id))
-        .map((thread) => [thread.id, thread.unreadCount]),
+        .map((thread) => [thread.id, unreadOf(thread)]),
     );
     const previousRootUnread = rootUnreadByThreadId(previousMessages, matches);
     const affectedThreadIds = [
@@ -152,7 +156,7 @@ export const useChatThreadActions = (
     ];
     queryClient.setQueryData<ChatThread[]>(threadsKey, (old) =>
       old?.map((thread) =>
-        matches(thread.id) ? { ...thread, unreadCount: 0 } : thread,
+        matches(thread.id) ? { ...thread, ...THREAD_READ } : thread,
       ),
     );
     queryClient.setQueryData<ChatThread[]>(unreadThreadsKey, (old) =>
@@ -182,10 +186,7 @@ export const useChatThreadActions = (
         affectedThreadIds.has(thread.id) &&
         thread.unreadCount === 0 &&
         context.previousThreadUnread[thread.id] !== undefined
-          ? {
-              ...thread,
-              unreadCount: context.previousThreadUnread[thread.id],
-            }
+          ? { ...thread, ...context.previousThreadUnread[thread.id] }
           : thread,
       ),
     );

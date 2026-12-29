@@ -167,7 +167,8 @@ test.describe("New conversations", () => {
       const mention = bobChat.timeline
         .message("can you look?")
         .locator(".hub__message-mention");
-      await expect(mention).toHaveText(bob.displayName);
+      // Behind the initials of his avatar.
+      await expect(mention).toContainText(bob.displayName);
       await expect(mention).toHaveAttribute("title", bob.userId);
     });
   });

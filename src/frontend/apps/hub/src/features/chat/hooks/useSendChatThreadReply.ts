@@ -52,6 +52,7 @@ import {
   replaceOrAppendThreadMessage,
   replyPreview,
   rollbackOptimisticRootThreadSummary,
+  unreadOf,
   upsertThread,
 } from "./chatCompositionCache";
 import { cancelReloads } from "./useChatEvents";
@@ -173,6 +174,7 @@ export const useSendChatThreadReply = (
         lastReplyPreview: replyPreview(optimistic),
         replyCount: Math.max(current.replyCount + 1, expectedReplyCount),
         unreadCount: 0,
+        mentionCount: undefined,
       });
     });
     if (rootMessageId) {
@@ -303,6 +305,7 @@ export const useSendChatThreadReply = (
             current?.unreadCount ?? 0,
             normalizedThread.unreadCount,
           ),
+          mentionCount: current?.mentionCount,
         });
       });
       queryClient.setQueryData<ChatMessagesData>(context.messagesKey, (old) =>
@@ -368,10 +371,11 @@ export const useSendChatThreadReply = (
                   lastReplyPreview:
                     patch.previousThreadListEntry.lastReplyPreview,
                   replyCount: patch.previousThreadListEntry.replyCount,
-                  unreadCount:
+                  ...unreadOf(
                     optimisticEntry.unreadCount === 0
-                      ? patch.previousThreadListEntry.unreadCount
-                      : optimisticEntry.unreadCount,
+                      ? patch.previousThreadListEntry
+                      : optimisticEntry,
+                  ),
                 })
               : removeThread(current, targetThreadId);
           },

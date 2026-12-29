@@ -123,6 +123,7 @@ export const MessageQuote = ({
     }
     return message.content ? (
       <MessageContent
+        chatRef={chatRef}
         content={message.content}
         htmlContent={message.htmlContent}
       />

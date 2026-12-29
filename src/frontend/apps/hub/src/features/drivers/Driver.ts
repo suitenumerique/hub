@@ -12,6 +12,7 @@ import {
   ChatEffectiveNotificationLevel,
   ChatLocalUser,
   ChatMainTimelineUnread,
+  ChatMember,
   ChatMessage,
   ChatMessageAuthor,
   ChatMessagesPage,
@@ -454,6 +455,15 @@ export abstract class Driver {
     chatId: string,
     options?: DriverReadOptions,
   ): Promise<ChatMembers>;
+  /**
+   * One member of a conversation as the driver already knows them, without any
+   * request, or `null`.
+   */
+  findChatMember(_chatId: string, _userId: string): ChatMember | null {
+    void _chatId;
+    void _userId;
+    return null;
+  }
   /** Existing conversation for exactly these participants, or `null`. */
   abstract getChatForUsers(userIds: string[]): Promise<LocalChat | null>;
   /** Single conversation, fetched by id. */

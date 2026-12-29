@@ -33,6 +33,7 @@ import type {
   ChatAttachment,
   ChatEffectiveNotificationLevel,
   ChatMainTimelineUnread,
+  ChatMember,
   ChatMessage,
   ChatMessagesPage,
   ChatMembers,
@@ -196,6 +197,10 @@ export class LazyMatrixDriver extends BaseDriver {
     options?: DriverReadOptions,
   ): Promise<ChatMembers> {
     return this.withTarget((driver) => driver.getChatMembers(chatId, options));
+  }
+
+  override findChatMember(chatId: string, userId: string): ChatMember | null {
+    return this.target?.findChatMember(chatId, userId) ?? null;
   }
 
   async getChatForUsers(userIds: string[]): Promise<LocalChat | null> {

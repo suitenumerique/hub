@@ -55,21 +55,6 @@
     }
   }
 
-  &__indicator {
-    flex: 0 0 6px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: transparent;
-  }
-
-  &[data-unread] &__indicator {
-    background: var(
-      --c--contextuals--content--semantic--brand--secondary,
-      #304ddf
-    );
-  }
-
   &__body {
     flex: 1 1 auto;
     min-width: 0;
@@ -144,6 +129,10 @@
 
   &[data-unread] &__replies {
     color: var(--c--contextuals--content--semantic--brand--secondary, #304ddf);
+  }
+
+  &[data-mention] &__replies {
+    color: var(--c--contextuals--content--semantic--error--tertiary, #ca2840);
   }
 
   &__replies-icon {

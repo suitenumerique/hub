@@ -45,7 +45,6 @@ declare module "matrix-js-sdk/lib/@types/event" {
     [MATRIX_HUB_VISIT]: {
       thread_ts: number | null;
       thread_notifications: number;
-      thread_highlights: number;
     };
   }
 }
@@ -57,7 +56,6 @@ declare module "matrix-js-sdk/lib/@types/event" {
 export type RoomVisit = {
   threadTs: number | null;
   threadNotifications: number;
-  threadHighlights: number;
 };
 
 /** The current user's last visit, from any of their Hub sessions. */
@@ -69,7 +67,6 @@ export const lastRoomVisit = (room: Room): RoomVisit | null => {
   return {
     threadTs: content.thread_ts ?? null,
     threadNotifications: content.thread_notifications ?? 0,
-    threadHighlights: content.thread_highlights ?? 0,
   };
 };
 

@@ -174,7 +174,10 @@ const linkifyText = (text: string): ReactNode[] => {
   return nodes;
 };
 
-type RenderState = { hasMarkup: boolean };
+/** Shows a mention, given the text the sender wrote for it. */
+type RenderMention = (userId: string, text: string) => ReactNode;
+
+type RenderState = { hasMarkup: boolean; renderMention: RenderMention };
 
 const renderChildren = (
   parent: Element,
@@ -198,11 +201,7 @@ const renderLink = (
   state.hasMarkup = true;
   const userId = parseUserPermalink(url.href);
   if (userId) {
-    return createElement(
-      "span",
-      { className: "hub__message-mention", title: userId },
-      ...children,
-    );
+    return state.renderMention(userId, element.textContent ?? userId);
   }
   return externalLink(url, children);
 };
@@ -273,13 +272,14 @@ export type FormattedContent = {
 /** React nodes for a formatted message, or `null` without a DOM. */
 export const renderFormattedContent = (
   html: string,
+  renderMention: RenderMention,
 ): FormattedContent | null => {
   // The static export prerenders without a DOM; messages only load client-side.
   if (typeof DOMParser === "undefined") {
     return null;
   }
   const { body } = new DOMParser().parseFromString(html, "text/html");
-  const state: RenderState = { hasMarkup: false };
+  const state: RenderState = { hasMarkup: false, renderMention };
   const nodes = renderChildren(body, 0, true, state);
   return {
     nodes: createElement(Fragment, null, ...nodes),

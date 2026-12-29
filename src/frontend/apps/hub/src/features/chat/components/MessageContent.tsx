@@ -1,13 +1,20 @@
 import { useMemo } from "react";
 
+import type { ChatRef } from "@/features/drivers/types";
+
 import {
   renderFormattedContent,
   renderPlainContent,
 } from "../formattedContent";
 
+import { MessageMention } from "./MessageMention";
+
 type MessageContentProps = {
+  chatRef: ChatRef;
   content: string;
   htmlContent?: string;
+  /** Whether the text shows on a brand background, as in a sent message. */
+  isOnBrand?: boolean;
 };
 
 /**
@@ -16,12 +23,24 @@ type MessageContentProps = {
  * either way.
  */
 export const MessageContent = ({
+  chatRef,
   content,
   htmlContent,
+  isOnBrand,
 }: MessageContentProps) => {
   const formatted = useMemo(
-    () => (htmlContent ? renderFormattedContent(htmlContent) : null),
-    [htmlContent],
+    () =>
+      htmlContent
+        ? renderFormattedContent(htmlContent, (userId, text) => (
+            <MessageMention
+              chatRef={chatRef}
+              userId={userId}
+              text={text}
+              isOnBrand={isOnBrand}
+            />
+          ))
+        : null,
+    [chatRef, htmlContent, isOnBrand],
   );
   const usesFormatted = formatted !== null && !formatted.isEmpty;
   const plain = useMemo(

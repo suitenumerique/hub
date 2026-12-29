@@ -1,4 +1,5 @@
 import { CircleCheck, Reply } from "@gouvfr-lasuite/ui-components/icons";
+import clsx from "clsx";
 import { useTranslation } from "react-i18next";
 
 import type { ChatRef, ChatThread } from "@/features/drivers/types";
@@ -26,6 +27,11 @@ export const UnreadThreadsBanner = ({
   const { markAllRead } = useChatThreadActions(chatRef);
 
   const count = unreadThreads.length;
+  const mentionCount = unreadThreads.reduce(
+    (total, thread) => total + (thread.mentionCount ?? 0),
+    0,
+  );
+  const threads = t("{{count}} unread threads", { count });
 
   const handleOpen = () => {
     if (count === 1) {
@@ -39,13 +45,17 @@ export const UnreadThreadsBanner = ({
     <div className="hub__unread-threads-banner">
       <button
         type="button"
-        className="hub__unread-threads-banner__open"
+        className={clsx("hub__unread-threads-banner__open", {
+          "hub__unread-threads-banner__open--mention": mentionCount > 0,
+        })}
         onClick={handleOpen}
       >
         <span className="hub__unread-threads-banner__icon" aria-hidden="true">
           <Reply />
         </span>
-        {t("{{count}} unread threads", { count })}
+        {mentionCount > 0
+          ? `${threads} • ${t("{{count}} mentions", { count: mentionCount })}`
+          : threads}
       </button>
       <button
         type="button"

@@ -1,0 +1,24 @@
+.hub__unread-indicator {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+
+  &[data-state="muted"] {
+    color: var(--c--contextuals--content--semantic--neutral--tertiary);
+  }
+
+  &[data-state="mention"] {
+    color: var(--c--contextuals--content--semantic--error--tertiary);
+  }
+
+  &[data-state="unread"]::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c--contextuals--content--semantic--brand--tertiary);
+  }
+}

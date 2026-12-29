@@ -101,16 +101,35 @@
   text-decoration: underline;
 }
 
-// A user permalink, rendered as Element's mention pill.
-.hub__message-mention {
-  padding: 0 var(--c--globals--spacings--xxxs, 4px);
-  border-radius: 4px;
-  font-weight: 500;
-  color: var(--c--contextuals--content--semantic--brand--primary, #3e5de7);
-  background: var(
-    --c--contextuals--background--semantic--brand--tertiary,
-    #eef1fd
-  );
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+// A user permalink, shown as the kit's mention in the size of the text it
+// belongs to: a title, a quote.
+.hub__message-mention.c__mention {
+  // No flex box: copying the message would put the name on its own line.
+  display: inline;
+  height: auto;
+  font-size: inherit;
+  line-height: inherit;
+
+  // The margins center it on the name, whatever the size of the text.
+  .c__mention__icon {
+    display: inline-block;
+    height: 18px;
+    margin: -0.07em 3px 0.07em 0;
+    vertical-align: middle;
+  }
+
+  .hub__avatar {
+    vertical-align: top;
+    width: 18px;
+    height: 18px;
+    font-size: 8px;
+    // Copying the message copies the name, not the initials.
+    user-select: none;
+  }
+
+  // A long name wraps with the text.
+  .c__mention__label {
+    overflow: visible;
+    white-space: inherit;
+  }
 }

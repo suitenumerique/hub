@@ -38,6 +38,7 @@ import {
   ChatReaction,
   ChatReactionSender,
   ChatThread,
+  ChatThreadSummary,
   ChatThreadDetail,
   ChatUnread,
 } from "../types";
@@ -541,16 +542,26 @@ const computeThreadUnread = (
   room: Room,
   thread: Thread,
   selfUserId: string | undefined,
-): number =>
-  isMutedRoom(room)
-    ? 0
-    : Math.max(
-        room.getThreadUnreadNotificationCount(
-          thread.id,
-          NotificationCountType.Total,
-        ),
-        threadUnreadReplyEvents(room, thread, selfUserId).length,
-      );
+): Pick<ChatThreadSummary, "unreadCount" | "mentionCount"> => {
+  if (isMutedRoom(room)) {
+    return { unreadCount: 0 };
+  }
+  const mentionCount = room.getThreadUnreadNotificationCount(
+    thread.id,
+    NotificationCountType.Highlight,
+  );
+  return {
+    unreadCount: Math.max(
+      room.getThreadUnreadNotificationCount(
+        thread.id,
+        NotificationCountType.Total,
+      ),
+      threadUnreadReplyEvents(room, thread, selfUserId).length,
+      mentionCount,
+    ),
+    ...(mentionCount > 0 ? { mentionCount } : {}),
+  };
+};
 
 /**
  * Whether the latest reply from someone else came after the visit and is unread,
@@ -647,10 +658,6 @@ export const currentRoomVisit = (
     room,
     NotificationCountType.Total,
   ),
-  threadHighlights: threadNotificationCount(
-    room,
-    NotificationCountType.Highlight,
-  ),
 });
 
 /**
@@ -660,7 +667,8 @@ export const currentRoomVisit = (
  * visit. At All messages that is every reply; at Mentions & following, the
  * mentions (through the notification counts) and the replies in followed
  * threads. Their unread replies stay unread in the threads themselves, followed
- * or not. A muted room is only ever unread when the person marked it so.
+ * or not. A mention stands until it is read where it was written, a visit does
+ * not clear it. A muted room is only ever unread when the person marked it so.
  */
 export const roomUnread = (
   room: Room,
@@ -689,10 +697,7 @@ export const roomUnread = (
             hasUnseenThreadReply(room, thread, selfUserId, seenUntil),
         ),
     highlight:
-      room.getRoomUnreadNotificationCount(NotificationCountType.Highlight) >
-        0 ||
-      threadNotificationCount(room, NotificationCountType.Highlight) >
-        (visit?.threadHighlights ?? 0),
+      room.getUnreadNotificationCount(NotificationCountType.Highlight) > 0,
     markedUnread,
   };
 };
@@ -1152,7 +1157,7 @@ export const matrixEventToChatMessage = (
     message.thread = {
       id: thread.id,
       replyCount: threadReplyCount(thread),
-      unreadCount: computeThreadUnread(room, thread, selfUserId),
+      ...computeThreadUnread(room, thread, selfUserId),
     };
   }
   return message;
@@ -1229,7 +1234,7 @@ export const threadToChatThread = (
     lastReplyPreview: !lastReplyDeleted && typeof body === "string" ? body : "",
     lastReplyDeleted,
     replyCount: threadReplyCount(thread),
-    unreadCount: computeThreadUnread(room, thread, selfUserId),
+    ...computeThreadUnread(room, thread, selfUserId),
   };
 };
 

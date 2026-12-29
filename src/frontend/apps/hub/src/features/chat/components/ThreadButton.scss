@@ -62,4 +62,20 @@
       filter: brightness(0.97);
     }
   }
+
+  &--mention {
+    background: var(
+      --c--contextuals--background--semantic--error--secondary,
+      #fdd9d9
+    );
+    color: var(--c--contextuals--content--semantic--error--secondary, #b5233a);
+
+    &:hover {
+      background: var(
+        --c--contextuals--background--semantic--error--secondary,
+        #fdd9d9
+      );
+      filter: brightness(0.97);
+    }
+  }
 }

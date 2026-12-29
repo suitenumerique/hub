@@ -274,8 +274,7 @@ const pushRuleWrites = (
 
 const isSameRoomVisit = (left: RoomVisit, right: RoomVisit | null): boolean =>
   left.threadTs === right?.threadTs &&
-  left.threadNotifications === right.threadNotifications &&
-  left.threadHighlights === right.threadHighlights;
+  left.threadNotifications === right.threadNotifications;
 
 /** Matches `getChatMessages`'s default; the homeserver may clamp it lower. */
 const DEFAULT_CHAT_PAGE_SIZE = 50;
@@ -733,6 +732,13 @@ export class MatrixDriver extends Driver {
     };
   }
 
+  override findChatMember(chatId: string, userId: string): ChatMember | null {
+    const member = this.mx?.getRoom(chatId)?.getMember(userId);
+    return member
+      ? toChatMember(member, this.mx?.getUserId() ?? undefined)
+      : null;
+  }
+
   async setChatFavourite(chatId: string, favourite: boolean): Promise<void> {
     const { mx, room } = this.requireRoom("setChatFavourite", chatId);
     const joinedRoomIds = await this.getJoinedRoomIds(mx);
@@ -856,10 +862,7 @@ export class MatrixDriver extends Driver {
   private async saveRoomVisit(mx: MatrixClient, room: Room): Promise<void> {
     const seen = this.lastVisit(room);
     const visit = currentRoomVisit(room, seen);
-    const hasThreads =
-      visit.threadTs !== null ||
-      visit.threadNotifications > 0 ||
-      visit.threadHighlights > 0;
+    const hasThreads = visit.threadTs !== null || visit.threadNotifications > 0;
     if (!hasThreads || isSameRoomVisit(visit, seen)) {
       return;
     }
@@ -868,7 +871,6 @@ export class MatrixDriver extends Driver {
       await mx.setRoomAccountData(room.roomId, MATRIX_HUB_VISIT, {
         thread_ts: visit.threadTs,
         thread_notifications: visit.threadNotifications,
-        thread_highlights: visit.threadHighlights,
       });
     } catch (error) {
       if (this.pendingVisits.get(room.roomId) === visit) {
