@@ -9,6 +9,12 @@
       "default": true
     }
   },
+  "setting_defaults": {
+    "Spaces.allRoomsInHome": true,
+    "layout": "bubble",
+    "hideDisplaynameChanges": true,
+    "hideAvatarChanges": true
+  },
   "disable_guests": true,
   "disable_custom_urls": true,
   "io.element.e2ee": {

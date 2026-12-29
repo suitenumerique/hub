@@ -45,6 +45,8 @@ and this project adheres to
 - 💄(frontend) Rename the "General" tab of the settings to "Appearance". #177
 - 💄(frontend) Space the buttons of the "Chat connection interrupted" screen,
   which touched each other. #153
+- ⬆️(docker) Run Element 1.12.38 in the local Matrix stack, the version Tchap is
+  built on, with the display defaults of Tchap. #177
 - ⬆️(docker) Run Synapse 1.162.0 in the local Matrix stack, which migrates its
   database. It no longer dates invitations: they stay above the other chats,
   sorted by name among themselves.
