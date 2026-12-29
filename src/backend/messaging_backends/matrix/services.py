@@ -1,35 +1,24 @@
-import copy
-import datetime
 import enum
-import json
 import logging
-import re
 from typing import Optional, Self, Tuple
-from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
-from lasuite.drf.models.choices import RoleChoices
-
-from core.matrix.api.models import Address
-from core.models import User, WorkGroup, WorkGroupUserAccess
+from core.matrix.api.client import MatrixClient, RoomVisibility
+from core.matrix.api.models import Address, ThirdPartyIdentifierMedium
+from core.models import User, WorkGroup
 
 from hub.configuration import (
     MatrixHomeserverConfig,
-    MessagingBackendConfig,
     MessagingBackendKind,
 )
-from messaging_backends.matrix.client import RoomVisibility
 from messaging_backends.matrix.models import (
     MatrixRoom,
     MatrixSyncState,
     MatrixUser,
 )
-
-from .client import MatrixClient, MatrixClientError
-from .specification import ThirdPartyIdentifierMedium
+from messaging_backends.matrix.state import RoomState, RoomStateDiffer
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +28,7 @@ class PowerLevel(enum.IntEnum):
     MEMBER = 10
     ADMIN = 100
     SUPERADMIN = 150
+
 
 class MatrixServiceError(Exception):
     """A failure during Matrix service operations."""
@@ -185,22 +175,31 @@ class MatrixService:
         )
         return response["room_id"]
 
-    def reconcile_workgroup(self, workgroup: WorkGroup) -> MatrixRoom:
+    def reconcile_workgroup(
+        self, workgroup: WorkGroup
+    ) -> tuple[MatrixRoom, list[MatrixUser]]:
         # Get the Matrix Room, or create it
-        room, _ = MatrixRoom.objects.get_or_create(
-            backend_hrid=self.backend_hrid,
-            workgroup=workgroup,
-            defaults={"matrix_identifier": self._create_bare_room},
+        room, _ = (
+            MatrixRoom.objects.select_related("workgroup")
+            .prefetch_related("workgroup__members")
+            .get_or_create(
+                backend_hrid=self.backend_hrid,
+                workgroup=workgroup,
+                defaults={"matrix_identifier": self._create_bare_room},
+            )
         )
         # We need the members' Matrix User ID to compute the wanted state
-        self.reconcile_users(workgroup.members.all())
+        members = self.reconcile_users(room.workgroup.members.all())
 
-        # TODO: Compute wanted state from DB
-        # TODO: Get room current state
-        # TODO: Diff wanted state with current state
-        # TODO: Bring to wanted state
+        current_state = RoomState.from_state_events(
+            self.client.room_state(room.matrix_identifier)
+        )
+        wanted_state = RoomState.from_database(room, members)
+        if current_state != wanted_state:
+            differ = RoomStateDiffer(room, self.client, current_state, wanted_state)
+            differ.bring_to_state()
 
-        return room
+        return room, members
 
     # def _get_user_matrix_identifier(
     #     self, user: settings.AUTH_USER_MODEL, user_access_token: str
@@ -234,19 +233,33 @@ class MatrixService:
     #
     #     return mx_user.matrix_identifier
 
-    def reconcile_users(self, users: list[User]):
-        user_by_key = {
-            Address(medium=ThirdPartyIdentifierMedium.EMAIL, address=user.email): user
-            for user in users
-        }
-        lookups = self.client.lookup(addresses=list(user_by_key.keys()))
-        for address, matrix_id in lookups.items():
-            # TODO: Only issue a query for the missing ones
-            MatrixUser.objects.get_or_create(
-                backend_hrid=self.backend_hrid,
-                user=user_by_key[address],
-                defaults={"matrix_identifier": matrix_id},
-            )
+    def reconcile_users(self, users: list[User]) -> list[MatrixUser]:
+        matrix_users = set(
+            MatrixUser.objects.select_related("user").filter(user__in=users)
+        )
+        already_reconciled = {mu.user for mu in matrix_users}
+
+        if to_reconcile := set(users) - already_reconciled:
+            users_by_address = {
+                Address(
+                    medium=ThirdPartyIdentifierMedium.EMAIL, address=user.email
+                ): user
+                for user in to_reconcile
+            }
+            lookups = self.client.lookup(addresses=list(users_by_address.keys()))
+            reconciled = {
+                MatrixUser.objects.create(
+                    backend_hrid=self.backend_hrid,
+                    user=users_by_address[address],
+                    matrix_identifier=matrix_id,
+                )
+                for address, matrix_id in lookups.items()
+                if matrix_id is not None
+            }
+        else:
+            reconciled = set()
+
+        return list(matrix_users | reconciled)
 
     # def get_or_create_control_room(self) -> Tuple[str, bool]:
     #     """Ensure the control room exists and return its room ID."""

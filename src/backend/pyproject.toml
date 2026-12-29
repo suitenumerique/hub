@@ -41,6 +41,7 @@ dependencies = [
     "drf_spectacular==0.30.0",
     "graphemeu==0.11.0",
     "gunicorn==27.0.1",
+    "httpx2==2.18.4",
     "mozilla-django-oidc==5.0.2",
     "nested-multipart-parser==1.6.0",
     "psycopg[binary]==3.3.9",

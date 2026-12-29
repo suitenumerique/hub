@@ -40,11 +40,15 @@ class GroupViewSet(
         )
 
         # The group's creator is the first admin
-        workgroup.members.add(request.user, through_defaults={"role": RoleChoices.ADMIN})
+        workgroup.members.add(
+            request.user, through_defaults={"role": RoleChoices.ADMIN}
+        )
         # Now we add invitees
         for invitee in serializer.validated_data["invitees"]:
             # TODO: Decide if we want READER or EDITOR by default
-            workgroup.members.add(invitee, through_defaults={"role": RoleChoices.READER})
+            workgroup.members.add(
+                invitee, through_defaults={"role": RoleChoices.READER}
+            )
 
         # TODO: This should be abstracted away.
         service = MatrixService.from_hrid(

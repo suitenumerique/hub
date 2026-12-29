@@ -1,9 +1,11 @@
 """Matrix models used for data syncing."""
-from django.conf import settings
+
+import dataclasses
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseModel, User, WorkGroup, WorkGroupUserAccess
+from core.models import BaseModel, User, WorkGroup
 
 
 class MatrixResourceBaseModel(BaseModel):
@@ -18,7 +20,9 @@ class MatrixResourceBaseModel(BaseModel):
         abstract = True
         constraints = [
             # Matrix identifier are fully qualified, so they should be globally unique
-            models.UniqueConstraint("matrix_identifier", name="unique_%(class)s_identifier"),
+            models.UniqueConstraint(
+                "matrix_identifier", name="unique_%(class)s_identifier"
+            ),
         ]
 
 
@@ -34,7 +38,9 @@ class MatrixUser(MatrixResourceBaseModel):
     class Meta(MatrixResourceBaseModel.Meta):
         db_table = "hub_matrix_user"
         constraints = [
-            models.UniqueConstraint("backend_hrid", "user", name="unique_%(class)s_per_backend")
+            models.UniqueConstraint(
+                "backend_hrid", "user", name="unique_%(class)s_per_backend"
+            )
         ]
 
     def __str__(self):
@@ -53,7 +59,9 @@ class MatrixRoom(MatrixResourceBaseModel):
     class Meta(MatrixResourceBaseModel.Meta):
         db_table = "hub_matrix_workgroup"
         constraints = [
-            models.UniqueConstraint("backend_hrid", "workgroup", name="unique_%(class)s_per_backend")
+            models.UniqueConstraint(
+                "backend_hrid", "workgroup", name="unique_%(class)s_per_backend"
+            )
         ]
 
     def __str__(self):

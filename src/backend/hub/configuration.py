@@ -6,11 +6,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from core.configuration.values import SecretJsonFileValue
-
-from messaging_backends.matrix.specification import (
-    MatrixIdentifier,
-    MatrixIdentifierKind,
-)
+from core.matrix.api.models import MatrixIdentifier, MatrixIdentifierKind
 
 
 @enum.verify(enum.UNIQUE)
