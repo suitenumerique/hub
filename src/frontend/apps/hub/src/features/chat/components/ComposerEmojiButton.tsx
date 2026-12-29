@@ -100,7 +100,7 @@ export const ComposerEmojiButton = ({
       <Tooltip content={label} placement="top" className="hub__delayed-tooltip">
         <Button
           type="button"
-          size="nano"
+          size="small"
           variant="tertiary"
           color="neutral"
           aria-label={label}

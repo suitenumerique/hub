@@ -619,7 +619,7 @@ export const ChatBubble = (props: ChatBubbleProps) => {
         >
           <Button
             type="button"
-            size="nano"
+            size="small"
             variant="tertiary"
             color="error"
             className="hub__chat-bubble__retry"
@@ -647,7 +647,7 @@ export const ChatBubble = (props: ChatBubbleProps) => {
           type="button"
           variant="tertiary"
           color="neutral"
-          size="nano"
+          size="small"
           className="hub__chat-bubble__more"
           aria-label={t("Message actions")}
           aria-expanded={isToolbarOpen}

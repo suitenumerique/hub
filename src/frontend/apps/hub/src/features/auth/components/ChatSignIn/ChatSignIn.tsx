@@ -111,7 +111,7 @@ export const ChatSignIn = ({ user, accountId }: ChatSignInProps) => {
         <Button
           variant="tertiary"
           color="neutral"
-          size="small"
+          size="medium"
           onClick={() => {
             void logout();
           }}
@@ -194,7 +194,7 @@ export const ChatSignIn = ({ user, accountId }: ChatSignInProps) => {
       />
 
       <div className="hub__chat-sign-in__help">
-        <SupportLink size="small" icon={<QuestionMark size={16} />}>
+        <SupportLink size="medium" icon={<QuestionMark size={16} />}>
           {t("Need help? Contact support")}
         </SupportLink>
       </div>

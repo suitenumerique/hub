@@ -82,7 +82,7 @@ export const ChatHeader = ({
               type="button"
               variant="tertiary"
               color="neutral"
-              size="small"
+              size="medium"
               className="hub__chat-header__icon-button"
               aria-label={t("Threads")}
               aria-pressed={activeTool === "threads"}
@@ -162,7 +162,7 @@ const ChatMenu = ({ chat }: { chat: Chat }) => {
       type="button"
       variant="tertiary"
       color="neutral"
-      size="small"
+      size="medium"
       className="hub__chat-header__breadcrumb"
       disabled={isInvitation}
       aria-label={chat.name}

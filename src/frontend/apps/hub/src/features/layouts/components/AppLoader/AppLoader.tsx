@@ -74,7 +74,7 @@ export const AppLoader = ({ step }: AppLoaderProps) => {
       </div>
       {content && (
         <div className="hub__app-loader__help">
-          <SupportLink size="small" icon={<QuestionMark size={16} />}>
+          <SupportLink size="medium" icon={<QuestionMark size={16} />}>
             {t("Need help? Contact support")}
           </SupportLink>
         </div>

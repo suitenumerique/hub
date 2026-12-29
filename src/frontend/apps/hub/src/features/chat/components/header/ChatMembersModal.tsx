@@ -72,7 +72,7 @@ export const ChatMembersModal = ({
         "The members could not be loaded. Please try again.",
       )}
       cannotViewChildren={
-        <Button variant="secondary" size="small" onClick={refetch}>
+        <Button variant="secondary" size="medium" onClick={refetch}>
           {t("Try again")}
         </Button>
       }

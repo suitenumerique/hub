@@ -55,7 +55,7 @@ export const GeneralSettings = () => {
           type="button"
           variant="tertiary"
           color="brand"
-          size="small"
+          size="medium"
           icon={<ArrowDropDown aria-hidden="true" />}
           iconPosition="right"
           className="hub__settings-row__value"

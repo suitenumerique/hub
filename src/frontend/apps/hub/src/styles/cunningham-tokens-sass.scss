@@ -605,37 +605,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #36347D,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #731E16,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #6C2511,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #51361E,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #5F2E00,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #0D4510,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #0F3C6E,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #00424E,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #552A65,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #632643,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #3A3A4C,
+            'secondary': #75758A
           )
         )
       ),
@@ -702,16 +713,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -928,7 +939,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,
@@ -1586,37 +1598,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #EEF1FA,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #FAEFEE,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #F8F0E9,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #F6F0E8,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #F3F0E7,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #E6F1E9,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #EBF1F9,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #E7F3F4,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #F7F0F6,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #F8EFF4,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #F0F0F3,
+            'secondary': #75758A
           )
         )
       ),
@@ -1683,16 +1706,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -1909,7 +1932,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,
@@ -2542,37 +2566,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #36347D,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #731E16,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #6C2511,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #51361E,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #5F2E00,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #0D4510,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #0F3C6E,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #00424E,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #552A65,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #632643,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #3A3A4C,
+            'secondary': #75758A
           )
         )
       ),
@@ -2639,16 +2674,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -2865,7 +2900,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,
@@ -3511,37 +3547,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #EEF1FA,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #FAEFEE,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #F8F0E9,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #F6F0E8,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #F3F0E7,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #E6F1E9,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #EBF1F9,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #E7F3F4,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #F7F0F6,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #F8EFF4,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #F0F0F3,
+            'secondary': #75758A
           )
         )
       ),
@@ -3608,16 +3655,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -3834,7 +3881,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,
@@ -4481,37 +4529,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #36347D,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #731E16,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #6C2511,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #51361E,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #5F2E00,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #0D4510,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #0F3C6E,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #00424E,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #552A65,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #632643,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #3A3A4C,
+            'secondary': #75758A
           )
         )
       ),
@@ -4578,16 +4637,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -4804,7 +4863,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,
@@ -5438,37 +5498,48 @@ $themes: (
         ),
         'palette': (
           'brand': (
-            'primary': #6969DF
+            'primary': #EEF1FA,
+            'secondary': #6969DF
           ),
           'red': (
-            'primary': #DA3B49
+            'primary': #FAEFEE,
+            'secondary': #DA3B49
           ),
           'orange': (
-            'primary': #B95D33
+            'primary': #F8F0E9,
+            'secondary': #B95D33
           ),
           'brown': (
-            'primary': #8F7158
+            'primary': #F6F0E8,
+            'secondary': #8F7158
           ),
           'yellow': (
-            'primary': #9D6E00
+            'primary': #F3F0E7,
+            'secondary': #9D6E00
           ),
           'green': (
-            'primary': #008948
+            'primary': #E6F1E9,
+            'secondary': #008948
           ),
           'blue-1': (
-            'primary': #4279B9
+            'primary': #EBF1F9,
+            'secondary': #4279B9
           ),
           'blue-2': (
-            'primary': #00848F
+            'primary': #E7F3F4,
+            'secondary': #00848F
           ),
           'purple': (
-            'primary': #9961AF
+            'primary': #F7F0F6,
+            'secondary': #9961AF
           ),
           'pink': (
-            'primary': #AA5F80
+            'primary': #F8EFF4,
+            'secondary': #AA5F80
           ),
           'gray': (
-            'primary': #75758A
+            'primary': #F0F0F3,
+            'secondary': #75758A
           )
         )
       ),
@@ -5535,16 +5606,16 @@ $themes: (
         'border-radius': 4px,
         'border-radius--active': 4px,
         'border-radius--focus': 4px,
-        'medium-text-height': 40px,
-        'medium-height': 40px,
-        'small-height': 32px,
-        'nano-height': 24px,
-        'medium-font-size': 1rem,
-        'medium-icon-font-size': 1.5rem,
-        'small-font-size': 0.875rem,
+        'large-text-height': 40px,
+        'large-height': 40px,
+        'medium-height': 28px,
+        'small-height': 24px,
+        'large-font-size': 1rem,
+        'large-icon-font-size': 1.5rem,
+        'medium-font-size': 0.875rem,
+        'medium-icon-font-size': 1.25rem,
+        'small-font-size': 0.75rem,
         'small-icon-font-size': 1rem,
-        'nano-font-size': 0.75rem,
-        'nano-icon-font-size': 1rem,
         'font-weight': 500,
         'font-family': #{Hanken Grotesk, Inter, Roboto Flex Variable, sans-serif}
       ),
@@ -5761,7 +5832,8 @@ $themes: (
       'toast': (
         'slide-in-duration': 1000ms,
         'slide-out-duration': 300ms,
-        'icon-size': 24px
+        'icon-size': 24px,
+        'action-height': 32px
       ),
       'tooltip': (
         'border-radius': 0.5rem,

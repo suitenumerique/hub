@@ -825,7 +825,7 @@ export const ChatComposer = ({
               >
                 <Button
                   type="button"
-                  size="nano"
+                  size="small"
                   variant="tertiary"
                   color="neutral"
                   aria-label={attachLabel}
@@ -843,7 +843,7 @@ export const ChatComposer = ({
           >
             <Button
               type="submit"
-              size="nano"
+              size="small"
               variant="primary"
               color="brand"
               aria-label={submitLabel}

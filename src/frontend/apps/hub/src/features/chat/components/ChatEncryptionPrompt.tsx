@@ -17,7 +17,7 @@ export const ChatEncryptionPrompt = ({
     <div className="hub__encryption-prompt">
       <p role="status">{t("Set up encryption to send messages.")}</p>
       <Button
-        size="small"
+        size="medium"
         variant="secondary"
         icon={<Key aria-hidden="true" />}
         onClick={(event) =>

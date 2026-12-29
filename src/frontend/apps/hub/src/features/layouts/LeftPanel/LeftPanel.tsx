@@ -202,7 +202,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
             rel="noopener noreferrer"
             variant="secondary"
             color="info"
-            size="small"
+            size="medium"
             icon={<QuestionMark size={16} />}
           >
             {t("Give feedback")}
@@ -611,7 +611,7 @@ const ChatRowWithMenus = (props: ChatRowProps) => {
             type="button"
             variant={isActive ? "primary" : "tertiary"}
             color={isActive ? "brand" : "neutral"}
-            size="nano"
+            size="small"
             className="hub__left-panel__chat__more-button"
             aria-label={t("More options for {{name}}", { name: chat.name })}
             aria-haspopup="menu"

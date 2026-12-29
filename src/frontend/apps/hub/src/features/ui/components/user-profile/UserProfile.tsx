@@ -45,7 +45,7 @@ export const UserProfile = () => {
           <LanguagePicker
             languages={languages}
             onChange={onChange}
-            size="small"
+            size="medium"
             compact
           />
         }

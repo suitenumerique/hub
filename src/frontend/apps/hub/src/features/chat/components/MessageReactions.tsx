@@ -179,7 +179,7 @@ export const MessageReactions = ({
             className="hub__delayed-tooltip hub__message-reactions__tooltip"
           >
             <Button
-              size="nano"
+              size="small"
               color="neutral"
               variant="bordered"
               className={clsx("hub__message-reactions__chip", {
@@ -209,7 +209,7 @@ export const MessageReactions = ({
 
         <Button
           ref={addButtonRef}
-          size="nano"
+          size="small"
           color="neutral"
           variant="bordered"
           className="hub__message-reactions__chip "
