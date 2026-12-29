@@ -99,7 +99,12 @@ const ChatRowWithMenus = (props: ChatRowProps) => {
       >
         <ChatRowLink {...props} isMenuOpen={isContextMenuOpen || menu.isOpen} />
       </ContextMenu>
-      <div className="hub__left-panel__chat__more">
+      <div
+        className="hub__left-panel__chat__more"
+        // Neither the button nor its menu, whose events come here, drags the
+        // row.
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <DropdownMenu
           options={moreOptions}
           {...menu}

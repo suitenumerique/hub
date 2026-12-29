@@ -1,3 +1,4 @@
+import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { ChevronDown, Plus } from "@gouvfr-lasuite/ui-components/icons";
 import clsx from "clsx";
 import Link from "next/link";
@@ -21,7 +22,11 @@ import {
 } from "react-virtuoso";
 
 import { chatKey, readChatRef, sameChatRef } from "@/features/chat/chatRefs";
-import type { ChatOrganisations } from "@/features/chat/chatSections";
+import { isInvitationChat } from "@/features/chat/chatMembership";
+import type {
+  ChatOrganisations,
+  CustomChatSection,
+} from "@/features/chat/chatSections";
 import { UnreadIndicator } from "@/features/chat/components/UnreadIndicator";
 import type { ChatUnreadLookup } from "@/features/chat/hooks/useChatUnread";
 import type {
@@ -32,6 +37,7 @@ import type {
 } from "@/features/drivers/types";
 
 import { chatIndicator } from "./chatIndicator";
+import { type DragItem, type DropTarget } from "./chatListDrag";
 import { ChatRow } from "./ChatRow";
 
 /** What the rows of every section read. */
@@ -50,8 +56,12 @@ export type ChatListContext = {
 type ChatRowContext = ChatListContext & {
   count: number;
   activeRef: ChatRef | null;
+  /** The conversation a dragged one would go beside, if in this section. */
+  dropBeside: InSectionTarget["beside"];
   onFocusedRowRemoved: () => void;
 };
+
+type InSectionTarget = Extract<DropTarget, { kind: "in-section" }>;
 
 // Like Element's room list (VirtualizedRoomListView), only the rows near the
 // view are rendered: each one holds two menus and their mutations, which made
@@ -81,12 +91,22 @@ const ChatListItem = ({
   "data-index": index,
   "data-item-index": itemIndex,
   "data-known-size": knownSize,
+  item: chat,
   context,
 }: ItemProps<Chat> & ContextProp<ChatRowContext>) => {
   const rowRef = useRef<HTMLDivElement>(null);
+  const key = chatKey(chat.ref);
+  const { listeners, setNodeRef, isDragging } = useDraggable({
+    id: key,
+    data: { item: { kind: "chat", chat } satisfies DragItem },
+    // An invitation has no place in a section yet.
+    disabled:
+      isInvitationChat(chat) ||
+      !context.sectionAccountIds.includes(chat.accountId),
+  });
   // The row's link or "more" button while it has the focus.
   const focusedRef = useRef<HTMLElement | null>(null);
-  const { onFocusedRowRemoved } = context;
+  const { dropBeside, onFocusedRowRemoved } = context;
 
   // When the list reorders (a message moves a conversation up), React moves
   // rows with insertBefore, which drops the focus of a moved one to the page
@@ -108,7 +128,13 @@ const ChatListItem = ({
 
   return (
     <div
-      ref={rowRef}
+      ref={(element) => {
+        rowRef.current = element;
+        setNodeRef(element);
+      }}
+      data-chat-key={key}
+      data-dragged={isDragging || undefined}
+      data-drop={dropBeside?.chatKey === key ? dropBeside.side : undefined}
       role="listitem"
       data-index={index}
       data-item-index={itemIndex}
@@ -123,6 +149,7 @@ const ChatListItem = ({
       onBlur={() => {
         focusedRef.current = null;
       }}
+      {...listeners}
     >
       {children}
     </div>
@@ -174,6 +201,13 @@ type ChatSectionProps = {
   showNewChat?: boolean;
   /** What the user can do with the section, at the end of its header. */
   menu?: ReactNode;
+  /**
+   * The section itself when it can be dragged: one of the user's, with the
+   * unread filter off, as it hides some of the sections around.
+   */
+  draggableSection?: CustomChatSection;
+  /** Where the dragged item would go, if in or beside this section. */
+  dropTarget?: DropTarget;
   listContext: ChatListContext;
 };
 
@@ -186,6 +220,8 @@ export const ChatSection = memo(function ChatSection({
   scrollParent,
   showNewChat = false,
   menu,
+  draggableSection,
+  dropTarget,
   listContext,
 }: ChatSectionProps) {
   const { t } = useTranslation();
@@ -196,6 +232,16 @@ export const ChatSection = memo(function ChatSection({
   const mentionId = `${reactId}-mention`;
   const sectionRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLButtonElement>(null);
+  const { setNodeRef: setDroppableRef } = useDroppable({ id: sectionKey });
+  const header = useDraggable({
+    id: `section:${sectionKey}`,
+    data: draggableSection && {
+      item: { kind: "section", section: draggableSection } satisfies DragItem,
+    },
+    disabled: !draggableSection,
+  });
+  const inSection = dropTarget?.kind === "in-section" ? dropTarget : undefined;
+  const dropBeside = inSection?.beside;
 
   // Virtuoso reads a list's offset in the shared scroll parent again only on
   // scroll. When a section above grows or collapses, the lists below move
@@ -246,9 +292,17 @@ export const ChatSection = memo(function ChatSection({
         activeAccountId && activeId
           ? { accountId: activeAccountId, chatId: activeId }
           : null,
+      dropBeside,
       onFocusedRowRemoved,
     }),
-    [listContext, chats.length, activeAccountId, activeId, onFocusedRowRemoved],
+    [
+      listContext,
+      chats.length,
+      activeAccountId,
+      activeId,
+      dropBeside,
+      onFocusedRowRemoved,
+    ],
   );
 
   const { unreadLookup } = listContext;
@@ -261,11 +315,24 @@ export const ChatSection = memo(function ChatSection({
 
   return (
     <section
-      ref={sectionRef}
+      ref={(element) => {
+        sectionRef.current = element;
+        setDroppableRef(element);
+      }}
+      data-section-key={sectionKey}
       className="hub__left-panel__section"
       data-open={isOpen}
+      data-dragged={header.isDragging || undefined}
+      data-drop={
+        dropTarget?.kind === "beside-section" ? dropTarget.side : undefined
+      }
+      data-drop-inside={(inSection && !dropBeside) || undefined}
     >
-      <div className="hub__left-panel__section__header">
+      <div
+        ref={header.setNodeRef}
+        className="hub__left-panel__section__header"
+        {...header.listeners}
+      >
         <h2 className="hub__left-panel__section__heading">
           <button
             ref={headerRef}
@@ -295,7 +362,16 @@ export const ChatSection = memo(function ChatSection({
             </span>
           </>
         )}
-        {menu && <div className="hub__left-panel__section__more">{menu}</div>}
+        {menu && (
+          <div
+            className="hub__left-panel__section__more"
+            // Neither the button nor its menu, whose events come here, drags
+            // the section.
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            {menu}
+          </div>
+        )}
       </div>
       <div
         id={panelId}

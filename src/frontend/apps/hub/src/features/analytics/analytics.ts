@@ -103,13 +103,14 @@ type AnalyticsEvents = {
     trigger:
       | "chat_header_menu"
       | "chat_list_more_button"
-      | "chat_list_right_click";
+      | "chat_list_right_click"
+      | "drag_and_drop";
   };
   "chat-list:filter-used": { filter: "unread" };
   /** The user's own sections of the chat list. */
   "section:action-used": {
     action: "create" | "rename" | "reorder" | "delete";
-    trigger: "menu";
+    trigger: "menu" | "drag_and_drop";
   };
   "settings:changed": { setting: "split_direct_chats"; enabled: boolean };
   chat_notification_level_changed: {

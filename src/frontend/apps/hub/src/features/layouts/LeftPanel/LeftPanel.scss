@@ -130,11 +130,119 @@
     }
   }
 
+  // During the drag of a conversation, under the header.
+  &__new-section {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 56px;
+    margin: 12px 8px 4px;
+    padding: 0 8px;
+    border: 1px dashed
+      var(--c--contextuals--border--semantic--neutral--tertiary);
+    border-radius: var(--hub-lp-radius);
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+    color: var(--c--contextuals--content--semantic--neutral--tertiary);
+
+    &[data-over] {
+      border: 2px solid
+        var(--c--contextuals--border--semantic--brand--primary, #3e5de7);
+      background: var(--c--contextuals--background--semantic--brand--tertiary);
+      color: var(--c--contextuals--content--semantic--brand--tertiary);
+    }
+  }
+
+  // What the pointer passes over during a drag is not what it acts on.
+  &[data-dragging] {
+    cursor: grabbing;
+
+    a,
+    button {
+      cursor: inherit;
+    }
+
+    .hub__left-panel__chat__more,
+    .hub__left-panel__section__more,
+    .hub__left-panel__section__chevron {
+      visibility: hidden;
+    }
+
+    .hub__left-panel__item .hub__left-panel__chat__state,
+    .hub__left-panel__section__header .hub__left-panel__section__state {
+      visibility: visible;
+    }
+
+    .hub__left-panel__chat:not(.hub__left-panel__chat--active) {
+      background: transparent;
+    }
+
+    [data-dragged] {
+      opacity: 0.4;
+    }
+  }
+
+  // Where the dragged item goes: a line in the middle of the space between
+  // two items, or the whole section when it finds its place there by itself.
+  &__item[data-drop]::after,
+  &__section[data-drop="before"]::after,
+  &__section[data-drop="after"]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(
+      --c--contextuals--border--semantic--brand--primary,
+      #3e5de7
+    );
+    pointer-events: none;
+  }
+
+  &__item[data-drop="before"]::after {
+    top: -3px;
+  }
+
+  // The list hides what is above its first row.
+  &__item[data-index="0"][data-drop="before"]::after {
+    top: 0;
+  }
+
+  &__item[data-drop="after"]::after {
+    bottom: 1px;
+  }
+
+  &__section[data-drop="before"]::after,
+  &__section[data-drop="after"]::after {
+    right: 8px;
+    left: 8px;
+  }
+
+  &__section[data-drop="before"]::after {
+    top: -9px;
+  }
+
+  &__section[data-drop="after"]::after {
+    bottom: -5px;
+  }
+
+  &__section[data-drop-inside]::before {
+    content: "";
+    position: absolute;
+    inset: 0 8px;
+    border-radius: var(--hub-lp-radius);
+    background: var(--c--contextuals--background--semantic--brand--tertiary);
+    pointer-events: none;
+  }
+
   &__section + &__section {
     margin-top: 16px;
   }
 
   &__section {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -466,6 +574,46 @@
         var(--c--contextuals--border--semantic--brand--primary, #3e5de7);
       outline-offset: 2px;
     }
+  }
+}
+
+// Outside the panel, which clips what leaves it.
+.hub__chat-drag-overlay {
+  // The list is read under it.
+  pointer-events: none;
+
+  &__chat,
+  &__section {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 6px;
+    box-sizing: border-box;
+    border-radius: 4px;
+    background: var(--c--contextuals--background--surface--secondary);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 16%);
+    color: var(--c--contextuals--content--semantic--neutral--primary, #222631);
+  }
+
+  &__section {
+    height: 24px;
+    padding: 0 6px;
+  }
+
+  &__name {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__section &__name {
+    font-size: 12px;
+    line-height: 16px;
   }
 }
 

@@ -1,3 +1,4 @@
+import { DndContext } from "@dnd-kit/core";
 import { Button, Tooltip } from "@gouvfr-lasuite/ui-components";
 import { BadgeCheck, QuestionMark } from "@gouvfr-lasuite/ui-components/icons";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -17,10 +18,13 @@ import { FEEDBACK_FORM_URL } from "@/features/config/feedbackForm";
 import { useDriverEntries } from "@/features/drivers/DriverRegistry";
 import { AccountSelector } from "@/features/layouts/components/AccountSelector/AccountSelector";
 
+import { ChatDragOverlay } from "./ChatDragOverlay";
+import { acceptsChat } from "./chatListDrag";
 import { type ChatListContext, ChatSection } from "./ChatSection";
 import { LeftPanelHeader } from "./LeftPanelHeader";
 import { LeftPanelScrollbar } from "./LeftPanelScrollbar";
 import { SectionMenu } from "./SectionMenu";
+import { useChatListDrag } from "./useChatListDrag";
 import { useSectionDialog } from "./useSectionDialog";
 import { useUnreadFilter } from "./useUnreadFilter";
 
@@ -62,21 +66,44 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
     [entries, unreadLookup, organisations, openNewSection],
   );
 
-  const sections = useMemo(
-    () =>
-      buildChatList(
-        filter.chats,
-        organisations,
-        entries.map((entry) => entry.accountId),
-      ),
-    [filter.chats, organisations, entries],
-  );
+  const [sections, allSections] = useMemo(() => {
+    const accountIds = entries.map((entry) => entry.accountId);
+    const listed = buildChatList(filter.chats, organisations, accountIds);
+    return [
+      listed,
+      filter.isOn
+        ? buildChatList(chats.chats, organisations, accountIds)
+        : listed,
+    ];
+  }, [filter.chats, filter.isOn, chats.chats, organisations, entries]);
+  const drag = useChatListDrag({
+    list: scrollParent,
+    sections: allSections,
+    organisations,
+    onNewSection: (chat) => openNewSection(chat, "drag_and_drop"),
+  });
+  const draggedChat = drag.item?.kind === "chat" ? drag.item.chat : null;
+
   const hasNoChats = chats.chats.length === 0;
-  // An empty section of the user's stays, to be filled or removed, except
-  // among the unread ones.
-  const isListed = ({ kind, chats: sectionChats }: ChatListSection) =>
-    sectionChats.length > 0 ||
-    (!filter.isOn && (kind === "custom" || (kind === "others" && hasNoChats)));
+  const isListed = (section: ChatListSection) => {
+    if (section.chats.length > 0) {
+      return true;
+    }
+    // Every place the dragged conversation can go to shows.
+    if (draggedChat) {
+      return acceptsChat(
+        section,
+        draggedChat,
+        organisations[draggedChat.accountId]?.splitsOtherChats ?? false,
+      );
+    }
+    // An empty section of the user's stays, to be filled or removed, except
+    // among the unread ones.
+    return (
+      !filter.isOn &&
+      (section.kind === "custom" || (section.kind === "others" && hasNoChats))
+    );
+  };
 
   const titleOf = (section: ChatListSection): string => {
     switch (section.kind) {
@@ -129,8 +156,14 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
     const top = topRef.current;
     const footer = footerRef.current;
     if (!panel || !top || !footer || !scrollParent) return;
+    let topHeight = top.offsetHeight;
     const observer = new ResizeObserver(() => {
       panel.style.setProperty("--hub-lp-top-height", `${top.offsetHeight}px`);
+      // Scrolled, the list stays still when the area for a new section shows.
+      if (scrollParent.scrollTop > 0) {
+        scrollParent.scrollTop += top.offsetHeight - topHeight;
+      }
+      topHeight = top.offsetHeight;
       panel.style.setProperty(
         "--hub-lp-footer-height",
         `${footer.offsetHeight}px`,
@@ -145,90 +178,115 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
   }, [scrollParent]);
 
   return (
-    <aside
-      ref={panelRef}
-      className="hub__left-panel"
-      aria-label={t("Side panel")}
-      data-scrolled={isScrolled}
-    >
-      <div ref={topRef} className="hub__left-panel__top">
-        <LeftPanelHeader
-          onSearch={
-            entries.some(({ driver }) => driver.supportsConversationSearch)
-              ? onSearch
-              : undefined
-          }
-          isFilterOn={filter.isOn}
-          onToggleFilter={filter.toggle}
-        />
-      </div>
-
-      <div
-        className="hub__left-panel__scroll"
-        ref={setScrollParent}
-        onScroll={(event) => setIsScrolled(event.currentTarget.scrollTop > 0)}
+    <DndContext {...drag.contextProps}>
+      <aside
+        ref={panelRef}
+        className="hub__left-panel"
+        aria-label={t("Side panel")}
+        data-scrolled={isScrolled}
+        data-dragging={drag.item !== null || undefined}
       >
-        {sections.filter(isListed).map((section) => (
-          <ChatSection
-            key={section.key}
-            sectionKey={section.key}
-            title={titleOf(section)}
-            chats={section.chats}
-            isOpen={!closedSections.has(section.key)}
-            onToggle={toggleSection}
-            scrollParent={scrollParent}
-            showNewChat={
-              section.kind === "others" &&
-              hasNoChats &&
-              !chats.isLoading &&
-              !chats.isError
+        <div ref={topRef} className="hub__left-panel__top">
+          <LeftPanelHeader
+            onSearch={
+              entries.some(({ driver }) => driver.supportsConversationSearch)
+                ? onSearch
+                : undefined
             }
-            menu={menuOf(section)}
-            listContext={listContext}
+            isFilterOn={filter.isOn}
+            onToggleFilter={filter.toggle}
           />
-        ))}
-        {/* Always there, for its text to be announced when it comes. */}
-        <div role="status">
-          {filter.isOn && filter.chats.length === 0 && (
-            <div className="hub__left-panel__all-read">
-              <BadgeCheck size={24} aria-hidden="true" />
-              {t("You've read all your messages!")}
+          {draggedChat && (
+            <div
+              data-new-section
+              className="hub__left-panel__new-section"
+              data-over={drag.target?.kind === "new-section" || undefined}
+            >
+              {t("Drop your chat here to create a new section")}
             </div>
           )}
         </div>
-      </div>
-      <LeftPanelScrollbar scrollElement={scrollParent} />
-      {dialog}
 
-      <div ref={footerRef} className="hub__left-panel__footer">
-        <AccountSelector />
-        {/* The app version is shown nowhere else. Above: the panel clips what
-            overflows its right edge, where the left placement flips to. */}
-        <Tooltip
-          content={t("App Version {{version}}", { version: APP_VERSION })}
-          placement="top"
-          className="hub__delayed-tooltip hub__left-panel__version-tooltip"
+        <div
+          className="hub__left-panel__scroll"
+          ref={setScrollParent}
+          onScroll={(event) => setIsScrolled(event.currentTarget.scrollTop > 0)}
         >
-          {/* A new tab keeps the current chat open. */}
-          <Button
-            href={FEEDBACK_FORM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="secondary"
-            color="info"
-            size="medium"
-            icon={<QuestionMark size={16} />}
+          {sections.filter(isListed).map((section) => (
+            <ChatSection
+              key={section.key}
+              sectionKey={section.key}
+              title={titleOf(section)}
+              chats={section.chats}
+              isOpen={!closedSections.has(section.key)}
+              onToggle={toggleSection}
+              scrollParent={scrollParent}
+              showNewChat={
+                section.kind === "others" &&
+                hasNoChats &&
+                !chats.isLoading &&
+                !chats.isError
+              }
+              menu={menuOf(section)}
+              draggableSection={
+                section.kind === "custom" && !filter.isOn
+                  ? section.section
+                  : undefined
+              }
+              dropTarget={
+                drag.target &&
+                drag.target.kind !== "new-section" &&
+                drag.target.sectionKey === section.key
+                  ? drag.target
+                  : undefined
+              }
+              listContext={listContext}
+            />
+          ))}
+          {/* Always there, for its text to be announced when it comes. */}
+          <div role="status">
+            {filter.isOn && filter.chats.length === 0 && (
+              <div className="hub__left-panel__all-read">
+                <BadgeCheck size={24} aria-hidden="true" />
+                {t("You've read all your messages!")}
+              </div>
+            )}
+          </div>
+        </div>
+        <LeftPanelScrollbar scrollElement={scrollParent} />
+        {dialog}
+
+        <div ref={footerRef} className="hub__left-panel__footer">
+          <AccountSelector />
+          {/* The app version is shown nowhere else. Above: the panel clips what
+            overflows its right edge, where the left placement flips to. */}
+          <Tooltip
+            content={t("App Version {{version}}", { version: APP_VERSION })}
+            placement="top"
+            className="hub__delayed-tooltip hub__left-panel__version-tooltip"
           >
-            {t("Give feedback")}
-            <span className="hub__visually-hidden">
-              {" "}
-              {t("(new window)", {
-                description: "Read after a link that opens in a new tab",
-              })}
-            </span>
-          </Button>
-        </Tooltip>
-      </div>
-    </aside>
+            {/* A new tab keeps the current chat open. */}
+            <Button
+              href={FEEDBACK_FORM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="secondary"
+              color="info"
+              size="medium"
+              icon={<QuestionMark size={16} />}
+            >
+              {t("Give feedback")}
+              <span className="hub__visually-hidden">
+                {" "}
+                {t("(new window)", {
+                  description: "Read after a link that opens in a new tab",
+                })}
+              </span>
+            </Button>
+          </Tooltip>
+        </div>
+      </aside>
+      <ChatDragOverlay item={drag.item} />
+    </DndContext>
   );
 };
