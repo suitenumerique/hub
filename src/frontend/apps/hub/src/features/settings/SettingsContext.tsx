@@ -11,7 +11,7 @@ import {
 
 import type { AccountId } from "@/features/drivers/types";
 
-export type SettingsTab = "general" | "encryption";
+export type SettingsTab = "appearance" | "encryption";
 
 type OpenOptions = {
   /** Account whose encryption the "Encryption" tab shows. */

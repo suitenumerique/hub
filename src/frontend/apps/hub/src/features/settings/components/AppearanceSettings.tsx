@@ -1,17 +1,47 @@
 import {
   Button,
   DropdownMenu,
+  Switch,
   useDropdownMenu,
 } from "@gouvfr-lasuite/ui-components";
 import { ArrowDropDown } from "@gouvfr-lasuite/ui-components/icons";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useSplitOtherChats } from "@/features/chat/hooks/useSplitOtherChats";
 import { type ThemePreference, useTheme } from "@/features/theme/useTheme";
 
 const THEME_PREFERENCES: ThemePreference[] = ["system", "light", "dark"];
 
-export const GeneralSettings = () => {
+export const AppearanceSettings = () => (
+  <>
+    <ThemeSetting />
+    <SplitOtherChatsSetting />
+  </>
+);
+
+const SplitOtherChatsSetting = () => {
+  const { t } = useTranslation();
+  const { isSupported, isSplit, setSplit } = useSplitOtherChats();
+  if (!isSupported) {
+    return null;
+  }
+  return (
+    <div className="hub__settings-row">
+      <Switch
+        label={t("Show direct chats and groups separately")}
+        labelSide="right"
+        text={t(
+          "Splits the “Other chats” section in two. Your favourites and custom sections stay the same.",
+        )}
+        checked={isSplit}
+        onChange={(event) => setSplit(event.target.checked)}
+      />
+    </div>
+  );
+};
+
+const ThemeSetting = () => {
   const { t } = useTranslation();
   const { preference, setPreference } = useTheme();
   const menu = useDropdownMenu();
@@ -25,7 +55,7 @@ export const GeneralSettings = () => {
     <div className="hub__settings-row">
       <div className="hub__settings-row__text">
         <span id={`${id}-label`} className="hub__settings-row__label">
-          {t("Appearance")}
+          {t("App theme")}
         </span>
         <span
           id={`${id}-description`}

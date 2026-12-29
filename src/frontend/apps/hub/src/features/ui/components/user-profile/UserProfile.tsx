@@ -37,7 +37,7 @@ export const UserProfile = () => {
           // The menu has no prop to close it: its button toggles it, and gets
           // the focus back before the settings take it.
           settings.menuButton()?.click();
-          requestAnimationFrame(() => settings.open("general"));
+          requestAnimationFrame(() => settings.open("appearance"));
         }}
         logout={logout}
         termOfServiceUrl={TERMS_OF_SERVICE_URL}

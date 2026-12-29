@@ -134,15 +134,19 @@ const ChatMenu = ({ chat }: { chat: Chat }) => {
       });
   }, [isLeaving, removeFromHistory, router]);
 
-  const options = useMemo<DropdownMenuItem[]>(
-    () => [
+  const options = useMemo<DropdownMenuItem[]>(() => {
+    const { favourite, readState } = quickActionsFor({
+      trigger: "chat_header_menu",
+    });
+    return [
       {
         id: "members",
         label: t("Members"),
         icon: <Shared />,
         callback: () => setIsMembersOpen(true),
       },
-      ...quickActionsFor("chat_header_menu"),
+      favourite,
+      readState,
       { type: "separator" },
       notifications,
       {
@@ -153,9 +157,8 @@ const ChatMenu = ({ chat }: { chat: Chat }) => {
         isDisabled: !canLeave || isLeaving,
         callback: () => setIsLeaveOpen(true),
       },
-    ],
-    [canLeave, isLeaving, notifications, quickActionsFor, t],
-  );
+    ];
+  }, [canLeave, isLeaving, notifications, quickActionsFor, t]);
 
   const trigger = (
     <Button

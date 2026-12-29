@@ -197,13 +197,34 @@
       opacity: 1;
     }
 
-    // Above the end of the rows, where theirs show.
-    &__state {
+    // Both above the end of the rows, where theirs show.
+    &__state,
+    &__more {
       position: absolute;
       top: 0;
       right: 6px;
       display: flex;
+    }
+
+    &__state {
       pointer-events: none;
+    }
+
+    // As the one of a row, it takes the place of the state.
+    &__more {
+      opacity: 0;
+    }
+
+    &__header:hover,
+    &__header:has(:focus-visible),
+    &__header:has([aria-haspopup][aria-expanded="true"]) {
+      .hub__left-panel__section__more {
+        opacity: 1;
+      }
+
+      &:has(.hub__left-panel__section__more) .hub__left-panel__section__state {
+        visibility: hidden;
+      }
     }
 
     &__panel {
@@ -445,6 +466,17 @@
         var(--c--contextuals--border--semantic--brand--primary, #3e5de7);
       outline-offset: 2px;
     }
+  }
+}
+
+.hub__section-name-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c--globals--spacings--2xs);
+  margin-top: var(--c--globals--spacings--sm);
+
+  > :first-child {
+    margin-bottom: var(--c--globals--spacings--xs);
   }
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useInvitationAnalytics } from "@/features/analytics/useInvitationAnalytics";
+import { useSectionAnalytics } from "@/features/analytics/useSectionAnalytics";
 import {
   buildChatList,
   type ChatListSection,
@@ -16,9 +17,11 @@ import { FEEDBACK_FORM_URL } from "@/features/config/feedbackForm";
 import { useDriverEntries } from "@/features/drivers/DriverRegistry";
 import { AccountSelector } from "@/features/layouts/components/AccountSelector/AccountSelector";
 
-import { ChatSection } from "./ChatSection";
+import { type ChatListContext, ChatSection } from "./ChatSection";
 import { LeftPanelHeader } from "./LeftPanelHeader";
 import { LeftPanelScrollbar } from "./LeftPanelScrollbar";
+import { SectionMenu } from "./SectionMenu";
+import { useSectionDialog } from "./useSectionDialog";
 import { useUnreadFilter } from "./useUnreadFilter";
 
 export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
@@ -26,6 +29,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
   const chats = useChats();
   useInvitationAnalytics(chats.byAccount);
   const organisations = useChatOrganisations();
+  useSectionAnalytics(organisations);
   const unreadLookup = useChatUnread();
   const filter = useUnreadFilter(chats.chats, unreadLookup);
   const entries = useDriverEntries();
@@ -40,11 +44,23 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
   const topRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
 
-  const accountLabels = useMemo(
-    () => new Map(entries.map((entry) => [entry.accountId, entry.label])),
-    [entries],
+  const { dialog, openNewSection, openRename } = useSectionDialog();
+
+  const listContext = useMemo<ChatListContext>(
+    () => ({
+      accountLabels: new Map(
+        entries.map((entry) => [entry.accountId, entry.label]),
+      ),
+      showAccountLabels: entries.length > 1,
+      unreadLookup,
+      organisations,
+      sectionAccountIds: entries
+        .filter(({ driver }) => driver.supportsChatSections)
+        .map(({ accountId }) => accountId),
+      onNewSection: (chat) => openNewSection(chat, "menu"),
+    }),
+    [entries, unreadLookup, organisations, openNewSection],
   );
-  const showAccountLabels = entries.length > 1;
 
   const sections = useMemo(
     () =>
@@ -75,6 +91,23 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
       case "groups":
         return t("Groups");
     }
+  };
+
+  const menuOf = (listSection: ChatListSection) => {
+    if (listSection.kind !== "custom") {
+      return undefined;
+    }
+    const { section } = listSection;
+    const siblings = organisations[section.accountId]?.sections ?? [];
+    return (
+      <SectionMenu
+        section={section}
+        index={siblings.findIndex(({ id }) => id === section.id)}
+        count={siblings.length}
+        canMove={!filter.isOn}
+        onRename={openRename}
+      />
+    );
   };
 
   const toggleSection = useCallback((key: string) => {
@@ -150,9 +183,8 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
               !chats.isLoading &&
               !chats.isError
             }
-            accountLabels={accountLabels}
-            showAccountLabels={showAccountLabels}
-            unreadLookup={unreadLookup}
+            menu={menuOf(section)}
+            listContext={listContext}
           />
         ))}
         {/* Always there, for its text to be announced when it comes. */}
@@ -166,6 +198,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
         </div>
       </div>
       <LeftPanelScrollbar scrollElement={scrollParent} />
+      {dialog}
 
       <div ref={footerRef} className="hub__left-panel__footer">
         <AccountSelector />

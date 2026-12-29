@@ -18,7 +18,8 @@ import { ChatVisualAvatar } from "@/features/chat/components/ChatVisualAvatar";
 import { UnreadIndicator } from "@/features/chat/components/UnreadIndicator";
 import { useChatNotificationMenuItem } from "@/features/chat/hooks/useChatNotificationMenuItem";
 import { useChatQuickActions } from "@/features/chat/hooks/useChatQuickActions";
-import type { Chat, ChatUnread } from "@/features/drivers/types";
+import { useChatSectionMenuItems } from "@/features/chat/hooks/useChatSectionMenuItems";
+import type { Chat, ChatSection, ChatUnread } from "@/features/drivers/types";
 
 import { chatIndicator } from "./chatIndicator";
 
@@ -28,6 +29,10 @@ type ChatRowProps = {
   showAccountLabel: boolean;
   unread: ChatUnread;
   isActive: boolean;
+  /** The user's own sections, in the account of the conversation. */
+  sections: ChatSection[];
+  /** Absent when that account cannot have any. */
+  onNewSection?: (chat: Chat) => void;
 };
 
 /**
@@ -51,21 +56,35 @@ const TINY_MENU_ICON_SIZE = 16;
  * while the row is hovered or focused.
  */
 const ChatRowWithMenus = (props: ChatRowProps) => {
-  const { chat, unread } = props;
+  const { chat, unread, sections, onNewSection } = props;
   const { t } = useTranslation();
   const quickActionsFor = useChatQuickActions(chat, unread);
   const notifications = useChatNotificationMenuItem(chat, TINY_MENU_ICON_SIZE);
-  const options = useMemo(
-    () => quickActionsFor("chat_list_right_click", TINY_MENU_ICON_SIZE),
-    [quickActionsFor],
+  const sectionItems = useChatSectionMenuItems(
+    chat,
+    sections,
+    onNewSection,
+    TINY_MENU_ICON_SIZE,
   );
+  const options = useMemo(() => {
+    const { favourite, readState } = quickActionsFor({
+      trigger: "chat_list_right_click",
+      iconSize: TINY_MENU_ICON_SIZE,
+    });
+    return [favourite, readState];
+  }, [quickActionsFor]);
   const moreOptions = useMemo<DropdownMenuItem[]>(
     () => [
-      ...quickActionsFor("chat_list_more_button", TINY_MENU_ICON_SIZE),
+      quickActionsFor({
+        trigger: "chat_list_more_button",
+        iconSize: TINY_MENU_ICON_SIZE,
+      }).readState,
       { type: "separator" },
       notifications,
+      { type: "separator" },
+      ...sectionItems,
     ],
-    [quickActionsFor, notifications],
+    [quickActionsFor, notifications, sectionItems],
   );
   const menu = useDropdownMenu();
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false);

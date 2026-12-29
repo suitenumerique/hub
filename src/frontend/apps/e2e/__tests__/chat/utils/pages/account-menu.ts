@@ -11,7 +11,7 @@ export class AccountMenu {
   }
 
   /** Opens the "Settings" dialog on one of its tabs. */
-  async openSettings(tab: "General" | "Encryption"): Promise<void> {
+  async openSettings(tab: "Appearance" | "Encryption"): Promise<void> {
     await this.trigger.click();
     await this.menu.getByRole("button", { name: "App settings" }).click();
     await this.page

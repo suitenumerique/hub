@@ -8,10 +8,10 @@ import { useMessageUnlock } from "@/features/chat/MessageUnlockContext";
 
 import { type SettingsTab, useSettings } from "../SettingsContext";
 
-import { GeneralSettings } from "./GeneralSettings";
+import { AppearanceSettings } from "./AppearanceSettings";
 
 const isSettingsTab = (id: string): id is SettingsTab =>
-  id === "general" || id === "encryption";
+  id === "appearance" || id === "encryption";
 
 export const SettingsModal = () => {
   const { t } = useTranslation();
@@ -23,10 +23,10 @@ export const SettingsModal = () => {
 
   const tabs: ModalTab[] = [
     {
-      id: "general",
-      label: t("General", { description: "Settings tab" }),
-      title: t("General", { description: "Settings tab" }),
-      content: <GeneralSettings />,
+      id: "appearance",
+      label: t("Appearance", { description: "Settings tab" }),
+      title: t("Appearance", { description: "Settings tab" }),
+      content: <AppearanceSettings />,
     },
   ];
   if (encryption.security.supported) {

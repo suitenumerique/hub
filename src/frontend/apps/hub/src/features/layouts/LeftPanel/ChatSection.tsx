@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import {
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -20,20 +21,35 @@ import {
 } from "react-virtuoso";
 
 import { chatKey, readChatRef, sameChatRef } from "@/features/chat/chatRefs";
+import type { ChatOrganisations } from "@/features/chat/chatSections";
 import { UnreadIndicator } from "@/features/chat/components/UnreadIndicator";
 import type { ChatUnreadLookup } from "@/features/chat/hooks/useChatUnread";
-import type { Chat, ChatRef } from "@/features/drivers/types";
+import type {
+  AccountId,
+  Chat,
+  ChatRef,
+  ChatSection as ChatSectionData,
+} from "@/features/drivers/types";
 
 import { chatIndicator } from "./chatIndicator";
 import { ChatRow } from "./ChatRow";
 
-/** What every row reads, passed through Virtuoso's context. */
-type ChatRowContext = {
-  count: number;
-  activeRef: ChatRef | null;
+/** What the rows of every section read. */
+export type ChatListContext = {
   accountLabels: Map<string, string>;
   showAccountLabels: boolean;
   unreadLookup: ChatUnreadLookup;
+  /** The user's own sections, by account. */
+  organisations: ChatOrganisations;
+  /** The accounts that can have such sections. */
+  sectionAccountIds: AccountId[];
+  onNewSection: (chat: Chat) => void;
+};
+
+/** What every row reads, passed through Virtuoso's context. */
+type ChatRowContext = ChatListContext & {
+  count: number;
+  activeRef: ChatRef | null;
   onFocusedRowRemoved: () => void;
 };
 
@@ -125,6 +141,8 @@ const ROW_HEIGHT_WITH_ACCOUNT = 49;
 
 const chatRowKey = (_index: number, chat: Chat) => chatKey(chat.ref);
 
+const NO_SECTIONS: ChatSectionData[] = [];
+
 const renderChatRow = (_index: number, chat: Chat, context: ChatRowContext) => (
   <ChatRow
     chat={chat}
@@ -132,6 +150,12 @@ const renderChatRow = (_index: number, chat: Chat, context: ChatRowContext) => (
     showAccountLabel={context.showAccountLabels}
     unread={context.unreadLookup(chat.ref)}
     isActive={sameChatRef(context.activeRef, chat.ref)}
+    sections={context.organisations[chat.accountId]?.sections ?? NO_SECTIONS}
+    onNewSection={
+      context.sectionAccountIds.includes(chat.accountId)
+        ? context.onNewSection
+        : undefined
+    }
   />
 );
 
@@ -148,9 +172,9 @@ type ChatSectionProps = {
   onToggle: (sectionKey: string) => void;
   scrollParent: HTMLElement | null;
   showNewChat?: boolean;
-  accountLabels: Map<string, string>;
-  showAccountLabels: boolean;
-  unreadLookup: ChatUnreadLookup;
+  /** What the user can do with the section, at the end of its header. */
+  menu?: ReactNode;
+  listContext: ChatListContext;
 };
 
 export const ChatSection = memo(function ChatSection({
@@ -161,9 +185,8 @@ export const ChatSection = memo(function ChatSection({
   onToggle,
   scrollParent,
   showNewChat = false,
-  accountLabels,
-  showAccountLabels,
-  unreadLookup,
+  menu,
+  listContext,
 }: ChatSectionProps) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -203,33 +226,32 @@ export const ChatSection = memo(function ChatSection({
     });
   }, []);
 
+  // The same for a removed section, whose menu had the focus.
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    return () => {
+      if (section?.contains(document.activeElement)) onFocusedRowRemoved();
+    };
+  }, [onFocusedRowRemoved]);
+
   // Primitives, so the rows' context only changes with the selection.
   const activeChatRef = readChatRef(router.query);
   const activeAccountId = activeChatRef?.accountId;
   const activeId = activeChatRef?.chatId;
   const rowContext = useMemo<ChatRowContext>(
     () => ({
+      ...listContext,
       count: chats.length,
       activeRef:
         activeAccountId && activeId
           ? { accountId: activeAccountId, chatId: activeId }
           : null,
-      accountLabels,
-      showAccountLabels,
-      unreadLookup,
       onFocusedRowRemoved,
     }),
-    [
-      chats.length,
-      activeAccountId,
-      activeId,
-      accountLabels,
-      showAccountLabels,
-      unreadLookup,
-      onFocusedRowRemoved,
-    ],
+    [listContext, chats.length, activeAccountId, activeId, onFocusedRowRemoved],
   );
 
+  const { unreadLookup } = listContext;
   // Collapsed, a section only tells that the user is mentioned in it.
   const hidesMention =
     !isOpen &&
@@ -273,6 +295,7 @@ export const ChatSection = memo(function ChatSection({
             </span>
           </>
         )}
+        {menu && <div className="hub__left-panel__section__more">{menu}</div>}
       </div>
       <div
         id={panelId}
@@ -320,7 +343,9 @@ export const ChatSection = memo(function ChatSection({
                 itemContent={renderChatRow}
                 increaseViewportBy={OVERSCAN}
                 defaultItemHeight={
-                  showAccountLabels ? ROW_HEIGHT_WITH_ACCOUNT : ROW_HEIGHT
+                  listContext.showAccountLabels
+                    ? ROW_HEIGHT_WITH_ACCOUNT
+                    : ROW_HEIGHT
                 }
                 // Measure rows before paint, as ChatVirtualList does. This may
                 // log benign "ResizeObserver loop" errors.

@@ -5,6 +5,13 @@
   justify-content: space-between;
   gap: var(--c--globals--spacings--md);
 
+  & + & {
+    margin-top: var(--c--globals--spacings--sm);
+    padding-top: var(--c--globals--spacings--sm);
+    border-top: 1px solid
+      var(--c--contextuals--border--semantic--neutral--tertiary);
+  }
+
   &__text {
     display: flex;
     flex-direction: column;

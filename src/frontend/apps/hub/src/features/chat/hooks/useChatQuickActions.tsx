@@ -15,20 +15,27 @@ import type { Chat, ChatUnread } from "@/features/drivers/types";
 import { useChatReadState } from "./useChatReadState";
 import { useMoveChats } from "./useMoveChats";
 
+type ChatQuickActionsParams = {
+  trigger: EventProperty<"chat:action-used", "trigger">;
+  /** Size of the menu's icons, the kit's default without one. */
+  iconSize?: number;
+};
+
+type ChatQuickActions = {
+  favourite: MenuItem;
+  readState: MenuItem;
+};
+
 /**
  * The favourite and read state actions of a conversation, shared by the
  * conversation list (right click and "more" button) and the header menu. Each
  * of those asks for its own items: the action is measured with where it came
- * from, and the icons take the size of its menu (the kit's default without
- * one).
+ * from.
  */
 export const useChatQuickActions = (
   chat: Chat,
   unread: ChatUnread,
-): ((
-  trigger: EventProperty<"chat:action-used", "trigger">,
-  iconSize?: number,
-) => MenuItem[]) => {
+): ((params: ChatQuickActionsParams) => ChatQuickActions) => {
   const { t } = useTranslation();
   const { moveChats, isPending: isMoving } = useMoveChats();
   const {
@@ -42,8 +49,8 @@ export const useChatQuickActions = (
   const isUnread = unread.unread || unread.highlight;
 
   return useCallback(
-    (trigger, iconSize) => [
-      {
+    ({ trigger, iconSize }) => ({
+      favourite: {
         id: "favourite",
         label: isFavourite
           ? t("Remove from favourites")
@@ -64,7 +71,7 @@ export const useChatQuickActions = (
           ]);
         },
       },
-      {
+      readState: {
         id: "read-state",
         label: isUnread ? t("Mark as read") : t("Mark as unread"),
         icon: isUnread ? <Show size={iconSize} /> : <Hide size={iconSize} />,
@@ -81,7 +88,7 @@ export const useChatQuickActions = (
           }
         },
       },
-    ],
+    }),
     [
       isFavourite,
       isMoving,

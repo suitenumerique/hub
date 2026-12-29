@@ -1,5 +1,6 @@
 import { type CaptureOptions, posthog } from "posthog-js";
 
+import { FAVOURITES_SECTION_ID } from "@/features/drivers/chatSections";
 import type {
   ChatEffectiveNotificationLevel,
   ChatNotificationLevel,
@@ -92,13 +93,25 @@ type AnalyticsEvents = {
     is_edit: boolean;
   };
   "chat:action-used": {
-    action: "favourite_add" | "favourite_remove" | "mark_read" | "mark_unread";
+    action:
+      | "favourite_add"
+      | "favourite_remove"
+      | "mark_read"
+      | "mark_unread"
+      | "section_move"
+      | "section_remove";
     trigger:
       | "chat_header_menu"
       | "chat_list_more_button"
       | "chat_list_right_click";
   };
   "chat-list:filter-used": { filter: "unread" };
+  /** The user's own sections of the chat list. */
+  "section:action-used": {
+    action: "create" | "rename" | "reorder" | "delete";
+    trigger: "menu";
+  };
+  "settings:changed": { setting: "split_direct_chats"; enabled: boolean };
   chat_notification_level_changed: {
     previous_level?: ChatNotificationLevel;
     level: ChatEffectiveNotificationLevel;
@@ -157,6 +170,7 @@ export const identifyUser = (user: {
 export const setPersonProperties = (properties: {
   tchap_server?: string;
   has_other_tchap_session?: boolean;
+  custom_section_count?: "0" | "1" | "2-5" | "6+";
 }): void => {
   if (isAnalyticsEnabled()) posthog.setPersonProperties(properties);
 };
@@ -207,4 +221,11 @@ export const trackLoginCompleted = (): void => {
   if (!safely(() => sessionStorage.getItem(LOGIN_STARTED_KEY))) return;
   safely(() => sessionStorage.removeItem(LOGIN_STARTED_KEY));
   trackEvent("auth:log-in", {});
+};
+
+/** What moving a chat between sections is: Favourites has its own actions. */
+export const sectionMoveAction = (from: string | null, to: string | null) => {
+  if (to === FAVOURITES_SECTION_ID) return "favourite_add";
+  if (to !== null) return "section_move";
+  return from === FAVOURITES_SECTION_ID ? "favourite_remove" : "section_remove";
 };
