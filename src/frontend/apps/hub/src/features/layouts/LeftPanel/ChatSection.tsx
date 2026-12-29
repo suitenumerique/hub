@@ -297,6 +297,18 @@ export const ChatSection = memo(function ChatSection({
     [listContext, chats.length, activeAccountId, activeId, onFocusedRowRemoved],
   );
 
+  const toggle = () => {
+    const section = sectionRef.current;
+    const title = headerRef.current;
+    if (isOpen && section && title && scrollParent) {
+      // Scrolled into its conversations, the section starts above the view and
+      // would collapse there: its title stays where it is instead.
+      scrollParent.scrollTop -=
+        title.getBoundingClientRect().top - section.getBoundingClientRect().top;
+    }
+    onToggle(sectionKey);
+  };
+
   const { unreadLookup, landingKey, stayingKeys } = listContext;
   // Collapsed, a section only tells that the user is mentioned in it.
   const hidesMention =
@@ -337,7 +349,7 @@ export const ChatSection = memo(function ChatSection({
             aria-expanded={isOpen}
             aria-controls={panelId}
             aria-describedby={hidesMention ? mentionId : undefined}
-            onClick={() => onToggle(sectionKey)}
+            onClick={toggle}
           >
             <span className="hub__left-panel__section__title">{title}</span>
             <ChevronDown

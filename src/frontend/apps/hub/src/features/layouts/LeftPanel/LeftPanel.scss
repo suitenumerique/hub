@@ -2,6 +2,8 @@
   --hub-lp-radius: 4px;
   // The space between two conversations.
   --hub-lp-row-gap: 4px;
+  // The space around a section title that stays under the top.
+  --hub-lp-title-gap: 4px;
 
   display: flex;
   flex-direction: column;
@@ -31,7 +33,8 @@
     top: 0;
     right: 0;
     left: 0;
-    z-index: 1;
+    // Above the section titles too, which leave under it.
+    z-index: 2;
     padding: 16px 0 4px;
     background: var(--hub-lp-veil);
     backdrop-filter: blur(12px);
@@ -56,10 +59,9 @@
     overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    // The first rows start below the floating top, whose height LeftPanel.tsx
-    // measures, and the final rows remain scrollable above the floating
-    // footer. A focused row is scrolled clear of both.
-    padding: calc(var(--hub-lp-top-height, 0px) + 11px) 0 76px;
+    // The final rows remain scrollable above the floating footer. What gets
+    // the focus is scrolled clear of it, and of the top.
+    padding-bottom: 76px;
     scroll-padding: var(--hub-lp-top-height, 0px) 0 76px;
     // Its scrollbar would run behind the top and the footer:
     // LeftPanelScrollbar draws one between them instead.
@@ -236,16 +238,19 @@
   &__section[data-drop-inside]::before {
     content: "";
     position: absolute;
-    inset: 0 8px;
+    inset: calc(-1 * var(--hub-lp-title-gap)) 8px 0;
     border-radius: var(--hub-lp-radius);
     background: var(--c--contextuals--background--semantic--brand--tertiary);
     pointer-events: none;
     animation: hub-left-panel-appear 100ms ease-out;
   }
 
-  // The sections and the line, which move together under the top.
+  // The sections and the line, which move together. They start below the
+  // floating top, whose height LeftPanel.tsx measures: a padding of the scroll
+  // would also push down the section titles that stay in view.
   &__content {
     position: relative;
+    margin-top: calc(var(--hub-lp-top-height, 0px) + 11px);
   }
 
   // On its way from the pointer, or hidden by the filter that comes on. Not
@@ -272,10 +277,32 @@
     gap: 4px;
     color: var(--c--contextuals--content--semantic--neutral--secondary);
 
+    // Stays under the top as long as its conversations show, which pass
+    // under its own veil.
     &__header {
-      position: relative;
+      position: sticky;
+      top: calc(var(--hub-lp-top-height, 0px) + var(--hub-lp-title-gap));
+      z-index: 1;
       margin: 0 8px;
       transition: opacity 80ms ease;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--hub-lp-title-gap)) -8px;
+        z-index: -1;
+        background: var(--hub-lp-veil);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+    }
+
+    // The highlight of the section goes on behind its title.
+    &[data-drop-inside] &__header::before {
+      right: 0;
+      left: 0;
+      border-radius: var(--hub-lp-radius);
+      background: var(--c--contextuals--background--semantic--brand--tertiary);
     }
 
     &__heading {
@@ -453,6 +480,12 @@
       &:has(.hub__left-panel__chat__more) .hub__left-panel__chat__state {
         visibility: hidden;
       }
+    }
+
+    // Focused, a row is scrolled clear of the title of its section too.
+    a,
+    button {
+      scroll-margin-top: calc(24px + 2 * var(--hub-lp-title-gap));
     }
 
     // The "more" button is not inside the link: the row stays hovered while
