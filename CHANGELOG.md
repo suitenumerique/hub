@@ -35,6 +35,8 @@ and this project adheres to
   and in the threads, and list the unread chats only. #177
 - ✨(frontend) Add a setting to list direct chats and groups separately, kept on
   the account. #177
+- ✨(frontend) Animate the chat list, unless the user prefers reduced motion:
+  chats that move, unread dots, the unread filter, drag and drop. #177 #209
 
 ### Changed
 

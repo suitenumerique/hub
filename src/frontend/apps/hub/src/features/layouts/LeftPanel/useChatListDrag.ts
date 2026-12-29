@@ -9,7 +9,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { sectionMoveAction, trackEvent } from "@/features/analytics/analytics";
 import { chatKey } from "@/features/chat/chatRefs";
@@ -29,7 +29,9 @@ import {
   indexBeside,
   sameDropTarget,
   sectionIdOf,
+  sectionKeyOf,
 } from "./chatListDrag";
+import { landItem, sectionItemKey } from "./listMotion";
 
 // A click moves a little too.
 const ACTIVATION = { activationConstraint: { distance: 5 } };
@@ -66,18 +68,24 @@ const ignoreNextClick = () => {
   );
 };
 
+/** Longer than the list takes to show a move. */
+const MOVE_TIMEOUT_MS = 500;
+
 type ChatListDragParams = {
   /** The element that scrolls the list. */
   list: HTMLElement | null;
   /** Every conversation, whatever the filter shows. */
   sections: ChatListSection[];
   organisations: ChatOrganisations;
-  onNewSection: (chat: Chat) => void;
+  /** Also gets the area the conversation was dropped on. */
+  onNewSection: (chat: Chat, area?: DOMRect) => void;
 };
 
 type ChatListDrag = {
   /** The dragged item, if any. */
   item: DragItem | null;
+  /** The item on its way from the pointer to its place, if any. */
+  landingKey: string | null;
   target: DropTarget | null;
   contextProps: DndContextProps;
 };
@@ -92,6 +100,7 @@ export const useChatListDrag = ({
   const sensors = useSensors(useSensor(MouseSensor, ACTIVATION));
   const [item, setItem] = useState<DragItem | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
+  const [landingKey, setLandingKey] = useState<string | null>(null);
   const { moveChats } = useMoveChats();
   const { move: moveSection } = useChatSectionActions();
   // Kept here: dnd-kit forgets the data of a row that is no longer rendered,
@@ -127,7 +136,48 @@ export const useChatListDrag = ({
   const targetOf = ({ collisions }: DragMoveEvent): DropTarget | null =>
     collisions?.[0]?.data?.target ?? null;
 
-  const end = () => {
+  // The list shows a move a little after the drop.
+  const onMovedRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    onMovedRef.current?.();
+    onMovedRef.current = null;
+  }, [sections]);
+  const listMoved = () =>
+    new Promise<void>((resolve) => {
+      onMovedRef.current = resolve;
+      setTimeout(resolve, MOVE_TIMEOUT_MS);
+    });
+
+  /** Dropped or not, the item goes from the pointer to where it is then. */
+  const land = (dragged: DragItem, dropTarget: DropTarget | null) => {
+    const overlay = document.querySelector(".hub__chat-drag-overlay");
+    if (!overlay || !list) {
+      return;
+    }
+    // The dialog that opens tells where the conversation goes.
+    if (dropTarget?.kind === "new-section") {
+      void landItem(overlay, list, null, Promise.resolve());
+      return;
+    }
+    const key =
+      dragged.kind === "chat"
+        ? chatKey(dragged.chat.ref)
+        : sectionItemKey(sectionKeyOf(dragged.section));
+    setLandingKey(key);
+    void landItem(
+      overlay,
+      list,
+      key,
+      dropTarget ? listMoved() : Promise.resolve(),
+    ).then(() =>
+      setLandingKey((current) => (current === key ? null : current)),
+    );
+  };
+
+  const end = (dropTarget: DropTarget | null) => {
+    if (itemRef.current) {
+      land(itemRef.current, dropTarget);
+    }
     itemRef.current = null;
     setItem(null);
     setTarget(null);
@@ -142,7 +192,10 @@ export const useChatListDrag = ({
     }
     const { chat } = dragged;
     if (dropTarget.kind === "new-section") {
-      onNewSection(chat);
+      onNewSection(
+        chat,
+        document.querySelector("[data-new-section]")?.getBoundingClientRect(),
+      );
       return;
     }
     const section = sections.find(({ key }) => key === dropTarget.sectionKey);
@@ -170,6 +223,7 @@ export const useChatListDrag = ({
 
   return {
     item,
+    landingKey,
     target,
     contextProps: {
       sensors,
@@ -198,9 +252,9 @@ export const useChatListDrag = ({
         if (itemRef.current && dropTarget) {
           drop(itemRef.current, dropTarget);
         }
-        end();
+        end(dropTarget);
       },
-      onDragCancel: end,
+      onDragCancel: () => end(null),
     },
   };
 };

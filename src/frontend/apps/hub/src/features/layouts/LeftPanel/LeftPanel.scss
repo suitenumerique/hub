@@ -131,7 +131,29 @@
     }
   }
 
-  // During the drag of a conversation, under the header.
+  // During the drag of a conversation, under the header: opens and closes.
+  &__new-section-slot {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      grid-template-rows 180ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 180ms ease,
+      visibility 180ms;
+
+    &[data-open] {
+      grid-template-rows: 1fr;
+      visibility: visible;
+      opacity: 1;
+    }
+
+    > div {
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
   &__new-section {
     display: flex;
     align-items: center;
@@ -146,6 +168,9 @@
     line-height: 16px;
     text-align: center;
     color: var(--c--contextuals--content--semantic--neutral--tertiary);
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
 
     &[data-over] {
       border: 2px solid
@@ -185,48 +210,27 @@
   }
 
   // Where the dragged item goes: a line in the middle of the space between
-  // two items, or the whole section when it finds its place there by itself.
-  &__item[data-drop]::after,
-  &__section[data-drop="before"]::after,
-  &__section[data-drop="after"]::after {
-    content: "";
+  // two items, which stay still, or the whole section when it finds its place
+  // there by itself. DropLine places the line.
+  &__drop-line {
     position: absolute;
-    right: 0;
-    left: 0;
+    top: 0;
+    right: 8px;
+    left: 8px;
     height: 2px;
+    transform: translateY(var(--hub-lp-drop-line-top, 0));
     border-radius: 1px;
     background: var(
       --c--contextuals--border--semantic--brand--primary,
       #3e5de7
     );
     pointer-events: none;
-  }
+    transition: transform 100ms ease-out;
+    animation: hub-left-panel-appear 100ms ease-out;
 
-  &__item[data-drop="before"]::after {
-    top: -3px;
-  }
-
-  // The list hides what is above its first row.
-  &__item[data-index="0"][data-drop="before"]::after {
-    top: 0;
-  }
-
-  &__item[data-drop="after"]::after {
-    bottom: 1px;
-  }
-
-  &__section[data-drop="before"]::after,
-  &__section[data-drop="after"]::after {
-    right: 8px;
-    left: 8px;
-  }
-
-  &__section[data-drop="before"]::after {
-    top: -9px;
-  }
-
-  &__section[data-drop="after"]::after {
-    bottom: -5px;
+    &:not([data-placed]) {
+      display: none;
+    }
   }
 
   &__section[data-drop-inside]::before {
@@ -236,6 +240,25 @@
     border-radius: var(--hub-lp-radius);
     background: var(--c--contextuals--background--semantic--brand--tertiary);
     pointer-events: none;
+    animation: hub-left-panel-appear 100ms ease-out;
+  }
+
+  // The sections and the line, which move together under the top.
+  &__content {
+    position: relative;
+  }
+
+  // On its way from the pointer, or hidden by the filter that comes on. Not
+  // shown until it is there, then with a fade.
+  &__item[data-landing],
+  &__section__header[data-landing] {
+    opacity: 0;
+    transition: none;
+  }
+
+  &__item[data-leaving],
+  &__section__header[data-leaving] {
+    opacity: 0;
   }
 
   &__section + &__section {
@@ -252,6 +275,7 @@
     &__header {
       position: relative;
       margin: 0 8px;
+      transition: opacity 80ms ease;
     }
 
     &__heading {
@@ -298,7 +322,7 @@
       flex: 0 0 auto;
       color: var(--c--contextuals--content--semantic--neutral--tertiary);
       opacity: 0;
-      transition: transform 200ms ease;
+      transition: transform 160ms ease;
     }
 
     &__header:hover &__chevron,
@@ -336,13 +360,17 @@
       }
     }
 
+    // Collapsing, the rows slide up behind the title: they keep their height,
+    // held by their bottom.
     &__panel {
       display: grid;
       grid-template-rows: 1fr;
-      transition: grid-template-rows 220ms ease;
+      overflow: hidden;
+      transition: grid-template-rows 160ms ease;
 
       > .hub__left-panel__list,
       > .hub__left-panel__list-viewport {
+        align-self: end;
         overflow: hidden;
         min-height: 0;
       }
@@ -367,7 +395,17 @@
     }
   }
 
+  // The rows that slide come from other sections too.
+  &__content[data-sliding] &__section[data-open="true"] &__section__panel {
+    overflow: visible;
+
+    > .hub__left-panel__list-viewport {
+      overflow: visible;
+    }
+  }
+
   &__all-read {
+    animation: hub-left-panel-appear 120ms ease-out;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -403,6 +441,7 @@
   // focused from the keyboard or its menu is open.
   &__item {
     position: relative;
+    transition: opacity 80ms ease;
 
     &:hover,
     &:has(:focus-visible),
@@ -477,6 +516,13 @@
       display: flex;
       height: 24px;
       margin-left: -4px;
+      // A little past its size, then back.
+      transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      &[data-empty] {
+        transform: scale(0);
+        transition: transform 120ms ease-in;
+      }
     }
 
     &__new-avatar {
@@ -646,10 +692,33 @@
   }
 }
 
+@keyframes hub-left-panel-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hub__left-panel__top,
+  .hub__left-panel__new-section-slot,
+  .hub__left-panel__new-section,
+  .hub__left-panel__drop-line,
+  .hub__left-panel__item,
+  .hub__left-panel__section__header,
   .hub__left-panel__section__panel,
   .hub__left-panel__section__chevron {
+    animation: none;
     transition: none;
+  }
+
+  .hub__left-panel__all-read,
+  .hub__left-panel__section[data-drop-inside]::before {
+    animation: none;
+  }
+
+  // Not `none`: ChatRow removes what shrinks at the end of the transition.
+  .hub__left-panel__chat__state,
+  .hub__left-panel__chat__state[data-empty] {
+    transition-duration: 1ms;
   }
 }

@@ -21,9 +21,11 @@ import { AccountSelector } from "@/features/layouts/components/AccountSelector/A
 import { ChatDragOverlay } from "./ChatDragOverlay";
 import { acceptsChat } from "./chatListDrag";
 import { type ChatListContext, ChatSection } from "./ChatSection";
+import { DropLine, hasDropLine } from "./DropLine";
 import { LeftPanelHeader } from "./LeftPanelHeader";
 import { LeftPanelScrollbar } from "./LeftPanelScrollbar";
 import { SectionMenu } from "./SectionMenu";
+import { SlidingItems } from "./SlidingItems";
 import { useChatListDrag } from "./useChatListDrag";
 import { useSectionDialog } from "./useSectionDialog";
 import { useUnreadFilter } from "./useUnreadFilter";
@@ -44,27 +46,13 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   // Draws the separator under the header once the list scrolls under it.
   const [isScrolled, setIsScrolled] = useState(false);
+  // The sections, which move together in it.
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
 
   const { dialog, openNewSection, openRename } = useSectionDialog();
-
-  const listContext = useMemo<ChatListContext>(
-    () => ({
-      accountLabels: new Map(
-        entries.map((entry) => [entry.accountId, entry.label]),
-      ),
-      showAccountLabels: entries.length > 1,
-      unreadLookup,
-      organisations,
-      sectionAccountIds: entries
-        .filter(({ driver }) => driver.supportsChatSections)
-        .map(({ accountId }) => accountId),
-      onNewSection: (chat) => openNewSection(chat, "menu"),
-    }),
-    [entries, unreadLookup, organisations, openNewSection],
-  );
 
   const [sections, allSections] = useMemo(() => {
     const accountIds = entries.map((entry) => entry.accountId);
@@ -80,30 +68,60 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
     list: scrollParent,
     sections: allSections,
     organisations,
-    onNewSection: (chat) => openNewSection(chat, "drag_and_drop"),
+    onNewSection: (chat, area) => openNewSection(chat, "drag_and_drop", area),
   });
+  const listContext = useMemo<ChatListContext>(
+    () => ({
+      accountLabels: new Map(
+        entries.map((entry) => [entry.accountId, entry.label]),
+      ),
+      showAccountLabels: entries.length > 1,
+      unreadLookup,
+      organisations,
+      sectionAccountIds: entries
+        .filter(({ driver }) => driver.supportsChatSections)
+        .map(({ accountId }) => accountId),
+      onNewSection: (chat) => openNewSection(chat, "menu"),
+      landingKey: drag.landingKey,
+      stayingKeys: filter.stayingKeys,
+    }),
+    [
+      entries,
+      unreadLookup,
+      organisations,
+      openNewSection,
+      drag.landingKey,
+      filter.stayingKeys,
+    ],
+  );
+
   const draggedChat = drag.item?.kind === "chat" ? drag.item.chat : null;
 
   const hasNoChats = chats.chats.length === 0;
-  const isListed = (section: ChatListSection) => {
-    if (section.chats.length > 0) {
-      return true;
-    }
-    // Every place the dragged conversation can go to shows.
-    if (draggedChat) {
-      return acceptsChat(
-        section,
-        draggedChat,
-        organisations[draggedChat.accountId]?.splitsOtherChats ?? false,
-      );
-    }
-    // An empty section of the user's stays, to be filled or removed, except
-    // among the unread ones.
-    return (
-      !filter.isOn &&
-      (section.kind === "custom" || (section.kind === "others" && hasNoChats))
-    );
-  };
+  const listedSections = useMemo(
+    () =>
+      sections.filter((section) => {
+        if (section.chats.length > 0) {
+          return true;
+        }
+        // Every place the dragged conversation can go to shows.
+        if (draggedChat) {
+          return acceptsChat(
+            section,
+            draggedChat,
+            organisations[draggedChat.accountId]?.splitsOtherChats ?? false,
+          );
+        }
+        // An empty section of the user's stays, to be filled or removed, except
+        // among the unread ones.
+        return (
+          !filter.isApplied &&
+          (section.kind === "custom" ||
+            (section.kind === "others" && hasNoChats))
+        );
+      }),
+    [sections, draggedChat, organisations, filter.isApplied, hasNoChats],
+  );
 
   const titleOf = (section: ChatListSection): string => {
     switch (section.kind) {
@@ -196,15 +214,21 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
             isFilterOn={filter.isOn}
             onToggleFilter={filter.toggle}
           />
-          {draggedChat && (
-            <div
-              data-new-section
-              className="hub__left-panel__new-section"
-              data-over={drag.target?.kind === "new-section" || undefined}
-            >
-              {t("Drop your chat here to create a new section")}
+          {/* Always there, to open and close. */}
+          <div
+            className="hub__left-panel__new-section-slot"
+            data-open={draggedChat !== null || undefined}
+          >
+            <div>
+              <div
+                data-new-section
+                className="hub__left-panel__new-section"
+                data-over={drag.target?.kind === "new-section" || undefined}
+              >
+                {t("Drop your chat here to create a new section")}
+              </div>
             </div>
-          )}
+          </div>
         </div>
 
         <div
@@ -212,37 +236,44 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
           ref={setScrollParent}
           onScroll={(event) => setIsScrolled(event.currentTarget.scrollTop > 0)}
         >
-          {sections.filter(isListed).map((section) => (
-            <ChatSection
-              key={section.key}
-              sectionKey={section.key}
-              title={titleOf(section)}
-              chats={section.chats}
-              isOpen={!closedSections.has(section.key)}
-              onToggle={toggleSection}
-              scrollParent={scrollParent}
-              showNewChat={
-                section.kind === "others" &&
-                hasNoChats &&
-                !chats.isLoading &&
-                !chats.isError
-              }
-              menu={menuOf(section)}
-              draggableSection={
-                section.kind === "custom" && !filter.isOn
-                  ? section.section
-                  : undefined
-              }
-              dropTarget={
-                drag.target &&
-                drag.target.kind !== "new-section" &&
-                drag.target.sectionKey === section.key
-                  ? drag.target
-                  : undefined
-              }
-              listContext={listContext}
-            />
-          ))}
+          <div ref={setContent} className="hub__left-panel__content">
+            {listedSections.map((section) => (
+              <ChatSection
+                key={section.key}
+                sectionKey={section.key}
+                title={titleOf(section)}
+                chats={section.chats}
+                isOpen={!closedSections.has(section.key)}
+                onToggle={toggleSection}
+                scrollParent={scrollParent}
+                showNewChat={
+                  section.kind === "others" &&
+                  hasNoChats &&
+                  !chats.isLoading &&
+                  !chats.isError
+                }
+                menu={menuOf(section)}
+                draggableSection={
+                  section.kind === "custom" && !filter.isOn
+                    ? section.section
+                    : undefined
+                }
+                isDropTarget={
+                  drag.target?.kind === "in-section" &&
+                  drag.target.sectionKey === section.key &&
+                  !drag.target.beside
+                }
+                listContext={listContext}
+              />
+            ))}
+            {hasDropLine(drag.target) && <DropLine target={drag.target} />}
+          </div>
+          <SlidingItems
+            order={listedSections}
+            view={scrollParent}
+            content={content}
+            landingKey={drag.landingKey}
+          />
           {/* Always there, for its text to be announced when it comes. */}
           <div role="status">
             {filter.isOn && filter.chats.length === 0 && (

@@ -37,8 +37,9 @@ import type {
 } from "@/features/drivers/types";
 
 import { chatIndicator } from "./chatIndicator";
-import { type DragItem, type DropTarget } from "./chatListDrag";
+import type { DragItem } from "./chatListDrag";
 import { ChatRow } from "./ChatRow";
+import { sectionItemKey } from "./listMotion";
 
 /** What the rows of every section read. */
 export type ChatListContext = {
@@ -50,18 +51,18 @@ export type ChatListContext = {
   /** The accounts that can have such sections. */
   sectionAccountIds: AccountId[];
   onNewSection: (chat: Chat) => void;
+  /** The item on its way to its place, which shows once it is there. */
+  landingKey: string | null;
+  /** The conversations that stay while the others fade out, if any does. */
+  stayingKeys: ReadonlySet<string> | null;
 };
 
 /** What every row reads, passed through Virtuoso's context. */
 type ChatRowContext = ChatListContext & {
   count: number;
   activeRef: ChatRef | null;
-  /** The conversation a dragged one would go beside, if in this section. */
-  dropBeside: InSectionTarget["beside"];
   onFocusedRowRemoved: () => void;
 };
-
-type InSectionTarget = Extract<DropTarget, { kind: "in-section" }>;
 
 // Like Element's room list (VirtualizedRoomListView), only the rows near the
 // view are rendered: each one holds two menus and their mutations, which made
@@ -106,7 +107,7 @@ const ChatListItem = ({
   });
   // The row's link or "more" button while it has the focus.
   const focusedRef = useRef<HTMLElement | null>(null);
-  const { dropBeside, onFocusedRowRemoved } = context;
+  const { landingKey, stayingKeys, onFocusedRowRemoved } = context;
 
   // When the list reorders (a message moves a conversation up), React moves
   // rows with insertBefore, which drops the focus of a moved one to the page
@@ -134,7 +135,8 @@ const ChatListItem = ({
       }}
       data-chat-key={key}
       data-dragged={isDragging || undefined}
-      data-drop={dropBeside?.chatKey === key ? dropBeside.side : undefined}
+      data-landing={landingKey === key || undefined}
+      data-leaving={(stayingKeys && !stayingKeys.has(key)) || undefined}
       role="listitem"
       data-index={index}
       data-item-index={itemIndex}
@@ -206,8 +208,8 @@ type ChatSectionProps = {
    * unread filter off, as it hides some of the sections around.
    */
   draggableSection?: CustomChatSection;
-  /** Where the dragged item would go, if in or beside this section. */
-  dropTarget?: DropTarget;
+  /** Whether the dragged item would find its place there by itself. */
+  isDropTarget: boolean;
   listContext: ChatListContext;
 };
 
@@ -221,7 +223,7 @@ export const ChatSection = memo(function ChatSection({
   showNewChat = false,
   menu,
   draggableSection,
-  dropTarget,
+  isDropTarget,
   listContext,
 }: ChatSectionProps) {
   const { t } = useTranslation();
@@ -240,8 +242,6 @@ export const ChatSection = memo(function ChatSection({
     },
     disabled: !draggableSection,
   });
-  const inSection = dropTarget?.kind === "in-section" ? dropTarget : undefined;
-  const dropBeside = inSection?.beside;
 
   // Virtuoso reads a list's offset in the shared scroll parent again only on
   // scroll. When a section above grows or collapses, the lists below move
@@ -292,20 +292,12 @@ export const ChatSection = memo(function ChatSection({
         activeAccountId && activeId
           ? { accountId: activeAccountId, chatId: activeId }
           : null,
-      dropBeside,
       onFocusedRowRemoved,
     }),
-    [
-      listContext,
-      chats.length,
-      activeAccountId,
-      activeId,
-      dropBeside,
-      onFocusedRowRemoved,
-    ],
+    [listContext, chats.length, activeAccountId, activeId, onFocusedRowRemoved],
   );
 
-  const { unreadLookup } = listContext;
+  const { unreadLookup, landingKey, stayingKeys } = listContext;
   // Collapsed, a section only tells that the user is mentioned in it.
   const hidesMention =
     !isOpen &&
@@ -323,14 +315,17 @@ export const ChatSection = memo(function ChatSection({
       className="hub__left-panel__section"
       data-open={isOpen}
       data-dragged={header.isDragging || undefined}
-      data-drop={
-        dropTarget?.kind === "beside-section" ? dropTarget.side : undefined
-      }
-      data-drop-inside={(inSection && !dropBeside) || undefined}
+      data-drop-inside={isDropTarget || undefined}
     >
       <div
         ref={header.setNodeRef}
         className="hub__left-panel__section__header"
+        data-landing={landingKey === sectionItemKey(sectionKey) || undefined}
+        data-leaving={
+          (stayingKeys &&
+            !chats.some(({ ref }) => stayingKeys.has(chatKey(ref)))) ||
+          undefined
+        }
         {...header.listeners}
       >
         <h2 className="hub__left-panel__section__heading">

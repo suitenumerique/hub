@@ -12,10 +12,17 @@ import { useMoveChats } from "@/features/chat/hooks/useMoveChats";
 import type { Chat } from "@/features/drivers/types";
 
 import { sectionKeyOf } from "./chatListDrag";
+import { placeOfSection } from "./listMotion";
 import { SectionNameModal } from "./SectionNameModal";
 
 type SectionDialog =
-  | { kind: "create"; chat: Chat; trigger: SectionActionTrigger }
+  | {
+      kind: "create";
+      chat: Chat;
+      trigger: SectionActionTrigger;
+      /** Where it opens from, if anywhere. */
+      from?: DOMRect;
+    }
   | { kind: "rename"; section: CustomChatSection };
 
 /**
@@ -60,15 +67,16 @@ export const useSectionDialog = () => {
 
   let dialog: ReactNode = null;
   if (opened?.kind === "create") {
-    const { trigger } = opened;
+    const { trigger, from } = opened;
     const { ref } = opened.chat;
     dialog = (
       <SectionNameModal
         title={t("New section")}
         description={t("Create a custom section to organize your chats.")}
         submitLabel={t("Create", { description: "Button creating a section" })}
+        openFrom={from}
         onClose={close}
-        onSubmit={async (name) => {
+        onSubmit={async (name, closeInto) => {
           try {
             const section = await createSection({
               accountId: ref.accountId,
@@ -76,6 +84,11 @@ export const useSectionDialog = () => {
               trigger,
             });
             moveChats([{ ref, sectionId: section.id }]);
+            await closeInto(() =>
+              placeOfSection(
+                sectionKeyOf({ ...section, accountId: ref.accountId }),
+              ),
+            );
             close();
           } catch {
             // Already told. The name stays there, to try again.
@@ -104,8 +117,8 @@ export const useSectionDialog = () => {
   return {
     dialog,
     openNewSection: useCallback(
-      (chat: Chat, trigger: SectionActionTrigger) =>
-        setOpened({ kind: "create", chat, trigger }),
+      (chat: Chat, trigger: SectionActionTrigger, from?: DOMRect) =>
+        setOpened({ kind: "create", chat, trigger, from }),
       [],
     ),
     openRename: useCallback(

@@ -15,7 +15,10 @@ import { chatTypeOf, trackEvent } from "@/features/analytics/analytics";
 import { isInvitationChat } from "@/features/chat/chatMembership";
 import { chatHref } from "@/features/chat/chatRefs";
 import { ChatVisualAvatar } from "@/features/chat/components/ChatVisualAvatar";
-import { UnreadIndicator } from "@/features/chat/components/UnreadIndicator";
+import {
+  UnreadIndicator,
+  type UnreadIndicatorState,
+} from "@/features/chat/components/UnreadIndicator";
 import { useChatNotificationMenuItem } from "@/features/chat/hooks/useChatNotificationMenuItem";
 import { useChatQuickActions } from "@/features/chat/hooks/useChatQuickActions";
 import { useChatSectionMenuItems } from "@/features/chat/hooks/useChatSectionMenuItems";
@@ -128,6 +131,28 @@ const ChatRowWithMenus = (props: ChatRowProps) => {
   );
 };
 
+/** Pops in when there is something to tell, and shrinks when it goes away. */
+const ChatRowState = ({ state }: { state: UnreadIndicatorState | null }) => {
+  // What shows, still there while it shrinks.
+  const [shown, setShown] = useState(state);
+  if (state && state !== shown) {
+    setShown(state);
+  }
+  return (
+    <span
+      className="hub__left-panel__chat__state"
+      data-empty={state === null || undefined}
+      onTransitionEnd={() => {
+        if (!state) {
+          setShown(null);
+        }
+      }}
+    >
+      {shown && <UnreadIndicator state={shown} />}
+    </span>
+  );
+};
+
 const ChatRowLink = ({
   chat,
   accountLabel,
@@ -191,9 +216,7 @@ const ChatRowLink = ({
           <span className="hub__left-panel__chat__account">{accountLabel}</span>
         )}
       </span>
-      <span className="hub__left-panel__chat__state">
-        {indicator && <UnreadIndicator state={indicator} />}
-      </span>
+      <ChatRowState state={indicator} />
       {indicator && (
         <span id={stateId} className="hub__visually-hidden">
           {stateLabels[indicator]}

@@ -37,7 +37,7 @@ export const ChatDragOverlay = ({ item }: { item: DragItem | null }) => {
     return null;
   }
   return createPortal(
-    // It would go back to where it started before the list moves it.
+    // `landItem` does it: this one goes to where the item was.
     <DragOverlay
       dropAnimation={null}
       modifiers={MODIFIERS}

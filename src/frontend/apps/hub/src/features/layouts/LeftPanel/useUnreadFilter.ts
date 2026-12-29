@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { trackEvent } from "@/features/analytics/analytics";
 import { chatKey } from "@/features/chat/chatRefs";
@@ -6,12 +6,19 @@ import type { ChatUnreadLookup } from "@/features/chat/hooks/useChatUnread";
 import type { Chat } from "@/features/drivers/types";
 
 import { chatIndicator } from "./chatIndicator";
+import { FADE_MS, prefersReducedMotion } from "./listMotion";
 
 type UnreadFilter = {
   isOn: boolean;
+  /** Whether the others are gone: they fade out first. */
+  isApplied: boolean;
   toggle: () => void;
   /** The conversations to list: every one while the filter is off. */
   chats: Chat[];
+  /**
+   * The ones that stay, while the others fade out. They are listed until then.
+   */
+  stayingKeys: ReadonlySet<string> | null;
 };
 
 /**
@@ -39,7 +46,24 @@ export const useUnreadFilter = (
     setSeenKeys(new Set([...seenKeys, ...unreadKeys]));
   }
 
-  const listed = useMemo(
+  // Turned on, it only applies once the conversations it hides faded out.
+  const [isApplied, setIsApplied] = useState(false);
+  const isOn = seenKeys !== null;
+  useEffect(() => {
+    if (!isOn) {
+      return;
+    }
+    const timer = setTimeout(
+      () => setIsApplied(true),
+      prefersReducedMotion() ? 0 : FADE_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+      setIsApplied(false);
+    };
+  }, [isOn]);
+
+  const kept = useMemo(
     () =>
       seenKeys
         ? chats.filter(
@@ -51,7 +75,12 @@ export const useUnreadFilter = (
     [chats, seenKeys],
   );
 
-  const isOn = seenKeys !== null;
+  const isLeaving = isOn && !isApplied;
+  const stayingKeys = useMemo(
+    () => (isLeaving ? new Set(kept.map(({ ref }) => chatKey(ref))) : null),
+    [isLeaving, kept],
+  );
+
   const toggle = useCallback(() => {
     if (!isOn) {
       trackEvent("chat-list:filter-used", { filter: "unread" });
@@ -59,5 +88,11 @@ export const useUnreadFilter = (
     setSeenKeys(isOn ? null : new Set());
   }, [isOn]);
 
-  return { isOn, toggle, chats: listed };
+  return {
+    isOn,
+    isApplied: isOn && isApplied,
+    toggle,
+    chats: isLeaving ? chats : kept,
+    stayingKeys,
+  };
 };
