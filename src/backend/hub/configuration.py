@@ -6,7 +6,12 @@ from typing import List, Optional
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 from core.configuration.values import SecretJsonFileValue
-from core.matrix.api.models import MatrixIdentifier, MatrixIdentifierKind
+from core.matrix.specification import (
+    Identifier,
+    IdentifierKind,
+    RoomAlias,
+    UserIdentifier,
+)
 
 
 @enum.verify(enum.UNIQUE)
@@ -38,37 +43,30 @@ class MatrixHomeserverConfig(BaseModel):
     )
 
     @property
-    def control_room_alias(self) -> str:
+    def control_room_alias(self) -> RoomAlias:
         """Return the one reserved control-room alias for a homeserver."""
-        return str(
-            MatrixIdentifier.from_parts(
-                kind=MatrixIdentifierKind.ALIAS,
-                localpart=self.control_room_alias_localpart,
-                domain=self.server_name,
-            )
-        )
+        return RoomAlias(Identifier.unparse(
+            kind=RoomAlias.kind,
+            localpart=self.control_room_alias_localpart,
+            domain=self.server_name,
+        ))
 
     @property
-    def application_service_bot_mxid(self) -> str:
+    def application_service_bot_mxid(self) -> UserIdentifier:
         """Return the Matrix ID of the AS bot user."""
-        return str(
-            MatrixIdentifier.from_parts(
-                kind=MatrixIdentifierKind.USER,
-                localpart=self.application_service_bot_localpart,
-                domain=self.server_name,
-            )
-        )
+        return UserIdentifier(Identifier.unparse(
+            kind=UserIdentifier.kind,
+            localpart=self.application_service_bot_localpart,
+            domain=self.server_name,
+        ))
 
-    @property
-    def bot_mxid(self) -> str:
-        """Return the Matrix ID of the bot user."""
-        return str(
-            MatrixIdentifier.from_parts(
-                kind=MatrixIdentifierKind.USER,
-                localpart=self.bot_localpart,
-                domain=self.server_name,
-            )
-        )
+    # @property
+    # def bot_mxid(self) -> UserIdentifier:
+    #     """Return the Matrix ID of the bot user."""
+    #     return UserIdentifier.unparse(
+    #         localpart=self.bot_localpart,
+    #         domain=self.server_name,
+    #     )
 
 
 # global messaging backend configuration

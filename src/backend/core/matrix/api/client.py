@@ -1,4 +1,5 @@
 import base64
+import enum
 import hashlib
 import logging
 import string.templatelib
@@ -6,16 +7,21 @@ import urllib.parse
 from typing import Optional
 
 import httpx2
+from pydantic import TypeAdapter
 
 from core.matrix.api.models import (
     Address,
     ClientEvent,
-    ClientRoomStateResponse,
-    EventKind,
     IdentityHashDetailResponse,
     IdentityLookupRequest,
     IdentityLookupResponse,
-    MatrixIdentifier,
+)
+from core.matrix.specification import (
+    EventIdentifier,
+    EventKind,
+    Identifier,
+    RoomIdentifier,
+    UserIdentifier,
 )
 
 from hub.configuration import MatrixHomeserverConfig
@@ -81,19 +87,28 @@ class MatrixClient:
     def _request(
         self, method: str, url: string.templatelib.Template | str, **kwargs
     ) -> httpx2.Response:
-        return self.http_client.request(
-            method=method, url=self.quote_path_params(url), **kwargs
-        ).raise_for_status()
+        quoted_url = url if isinstance(url, str) else self.quote_path_params(url)
+        try:
+            return self.http_client.request(
+                method=method, url=quoted_url, **kwargs
+            ).raise_for_status()
+        except httpx2.HTTPStatusError as e:
+            logger.error(f"Matrix API error: method={e.request.method} url={e.request.url} status_code={e.response.status_code} error={e.response.json()}")
+            raise e
 
     @staticmethod
-    def quote_path_params(path: string.templatelib.Template | str) -> str:
+    def quote_path_params(path: string.templatelib.Template) -> str:
         quoted_parts = []
         for part in path:
             match part:
                 case str(text):
                     quoted_parts.append(text)
                 case string.templatelib.Interpolation(value, _, _, _):
-                    quoted_parts.append(urllib.parse.quote(value))
+                    if isinstance(value, enum.Enum):
+                        value = str(value.value)
+                    elif isinstance(value, Identifier):
+                        value = str(value)
+                    quoted_parts.append(urllib.parse.quote(value, safe=""))
         return "".join(quoted_parts)
 
     def create_room(  # noqa: PLR0913, PLR0917
@@ -109,8 +124,6 @@ class MatrixClient:
         room_version: Optional[str] = None,
         topic: Optional[str] = None,
         visibility: Optional[str] = None,
-        auth_user: Optional[str] = None,
-        auth_access_token: Optional[str] = None,
     ) -> dict:
         """
         Create a new room on the Matrix homeserver, as Hub bot user.
@@ -188,9 +201,6 @@ class MatrixClient:
 
             One of: [public, private].
         """
-        params = {
-            "user_id": auth_user or self.homeserver_config.bot_mxid,
-        }
 
         payload = {
             "creation_content": creation_content or {},
@@ -215,9 +225,8 @@ class MatrixClient:
             "POST",
             "/_matrix/client/v3/createRoom",
             json=payload,
-            params=params,
             headers={
-                "Authorization": f"Bearer {auth_access_token or self.homeserver_config.access_token}"
+                "Authorization": f"Bearer {self.homeserver_config.access_token}"
             },
             timeout=self.homeserver_config.timeout,
         ).json()  # TODO: Return a Pydantic Model
@@ -255,8 +264,8 @@ class MatrixClient:
     #         ) from error
 
     def room_state(
-        self, room_id: str
-    ) -> list[ClientEvent]:  # TODO: RoomID(MatrixIdentifier)
+        self, room_id: RoomIdentifier
+    ) -> list[ClientEvent]:
         """Read the current room state."""
         response = self._request(
             "GET",
@@ -266,20 +275,20 @@ class MatrixClient:
             },
             timeout=self.homeserver_config.timeout,
         )
-        return ClientRoomStateResponse.model_validate_json(response.content)
+        return TypeAdapter(list[ClientEvent]).validate_json(response.content)
 
     def room_state_event_put(
         self,
-        room_id: MatrixIdentifier,  # TODO: RoomID(MatrixIdentifier)
+        room_id: RoomIdentifier,
         event_type: EventKind,
         state_key: str,
         *,
         content: dict,
-    ) -> MatrixIdentifier:  # TODO: EventID(MatrixIdentifier)
-        return MatrixIdentifier(
+    ) -> EventIdentifier:
+        return EventIdentifier(
             self._request(
                 "PUT",
-                t" /_matrix/client/v3/rooms/{room_id}/state/{event_type}/{state_key}",
+                t"/_matrix/client/v3/rooms/{room_id}/state/{event_type}/{state_key}",
                 json=content,
             )
             .raise_for_status()
@@ -287,32 +296,34 @@ class MatrixClient:
         )
 
     def invite(
-        self, room_id: MatrixIdentifier, user_id: MatrixIdentifier, reason=""
-    ):  # TODO: RoomID & UserID
-        self._request(
+        self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""
+    ):
+        response = self._request(
             "POST",
             t"/_matrix/client/v3/rooms/{room_id}/invite",
             json={
-                "user_id": user_id,
+                "user_id": str(user_id),
                 "reason": reason,
             },
         )
 
     def kick(
-        self, room_id: MatrixIdentifier, user_id: MatrixIdentifier, reason=""
-    ):  # TODO: RoomID & UserID
+        self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""
+    ):
         self._request(
             "POST",
             t"/_matrix/client/v3/rooms/{room_id}/kick",
             json={
-                "user_id": user_id,
+                "user_id": str(user_id),
                 "reason": reason,
             },
         )
 
     def lookup(
         self, addresses: list[Address]
-    ) -> dict[Address, MatrixIdentifier | None]:
+    ) -> dict[Address, UserIdentifier | None]:
+        # FIXME: Call /.well-known/matrix/client for `m.identity_server`
+
         response = self._request(
             "GET",
             "/_matrix/identity/v2/hash_details",
@@ -332,11 +343,11 @@ class MatrixClient:
                             address.medium.value,
                             hash_detail.lookup_pepper,
                         ]
-                    ).encode(),
+                    ).strip().encode(),
                 ).digest(),
                 # padded=False,  # FIXME: Python 3.15
             )
-            .rstrip(b"=")
+            .rstrip(b"=")  # FIXME: Python 3.15
             .decode(): address
             for address in addresses
         }
@@ -346,6 +357,7 @@ class MatrixClient:
             "/_matrix/identity/v2/lookup",
             json=IdentityLookupRequest(
                 addresses=list(addresses_by_hashes.keys()),
+                algorithm="sha256", # sha256 MUST be supported and is the preferred algorithm for lookups.
                 pepper=hash_detail.lookup_pepper,
             ).model_dump_json(),
             headers={
@@ -355,11 +367,10 @@ class MatrixClient:
         )
         lookup_response = IdentityLookupResponse.model_validate_json(response.content)
 
-        results = {}
-        for address_hash, address in addresses_by_hashes.items():
-            matrix_id = lookup_response.mappings.get(address_hash)
-            results[address] = MatrixIdentifier(matrix_id) if matrix_id else None
-        return results
+        return {
+            address: lookup_response.mappings.get(address_hash)
+            for address_hash, address in addresses_by_hashes.items()
+        }
 
     # def create_account(self, username: str) -> Tuple[str, bool]:
     #     """

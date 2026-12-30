@@ -27,3 +27,12 @@ class UserFactory(factory.django.DjangoModelFactory):
     short_name = factory.Faker("first_name")
     language = factory.fuzzy.FuzzyChoice([lang[0] for lang in settings.LANGUAGES])
     password = make_password("password")
+
+
+class WorkGroupFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = models.WorkGroup
+
+    name = factory.Faker("slug")
+    emoji = factory.Faker("emoji")
+    created_by = factory.SubFactory(UserFactory)

@@ -1,11 +1,14 @@
 """Matrix models used for data syncing."""
-
-import dataclasses
+import enum
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from core.models import BaseModel, User, WorkGroup
+
+
+class RoomKind(enum.Enum):
+    WORKGROUP = "fr.gouv.numerique.lasuite.workgroup"
 
 
 class MatrixResourceBaseModel(BaseModel):

@@ -6,7 +6,8 @@ from django.conf import settings
 from django.db import transaction
 
 from core.matrix.api.client import MatrixClient, RoomVisibility
-from core.matrix.api.models import Address, ThirdPartyIdentifierMedium
+from core.matrix.api.models import Address
+from core.matrix.specification import Identifier, ThirdPartyIdentifierMedium
 from core.models import User, WorkGroup
 
 from hub.configuration import (
@@ -17,6 +18,7 @@ from messaging_backends.matrix.models import (
     MatrixRoom,
     MatrixSyncState,
     MatrixUser,
+    RoomKind,
 )
 from messaging_backends.matrix.state import RoomState, RoomStateDiffer
 
@@ -165,7 +167,7 @@ class MatrixService:
     def _create_bare_room(self) -> str:
         response = self.client.create_room(
             creation_content={
-                "type": "fr.gouv.numerique.lasuite.workgroup",
+                "type": RoomKind.WORKGROUP.value,
             },
             is_direct=False,
             preset="private_chat",
@@ -192,12 +194,12 @@ class MatrixService:
         members = self.reconcile_users(room.workgroup.members.all())
 
         current_state = RoomState.from_state_events(
-            self.client.room_state(room.matrix_identifier)
+            self.client.room_state(Identifier(room.matrix_identifier))
         )
         wanted_state = RoomState.from_database(room, members)
         if current_state != wanted_state:
             differ = RoomStateDiffer(room, self.client, current_state, wanted_state)
-            differ.bring_to_state()
+            differ.bring_to_state(extra_members={self.config.application_service_bot_mxid})
 
         return room, members
 
