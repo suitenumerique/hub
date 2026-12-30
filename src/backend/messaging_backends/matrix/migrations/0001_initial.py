@@ -8,58 +8,162 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies = [
-        ('core', '0005_workgroup_workgroupuseraccess_workgroup_members_and_more'),
+        ("core", "0005_workgroup_workgroupuseraccess_workgroup_members_and_more"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='MatrixSyncState',
+            name="MatrixSyncState",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, help_text='primary key for the record as UUID', primary_key=True, serialize=False, verbose_name='id')),
-                ('created_at', models.DateTimeField(auto_now_add=True, help_text='date and time at which a record was created', verbose_name='created on')),
-                ('updated_at', models.DateTimeField(auto_now=True, help_text='date and time at which a record was last updated', verbose_name='updated on')),
-                ('homeserver_hrid', models.CharField(unique=True)),
-                ('last_sync_token', models.CharField(blank=True, null=True, verbose_name='Last sync token (aka `next_batch`)')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        help_text="primary key for the record as UUID",
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="id",
+                    ),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(
+                        auto_now_add=True,
+                        help_text="date and time at which a record was created",
+                        verbose_name="created on",
+                    ),
+                ),
+                (
+                    "updated_at",
+                    models.DateTimeField(
+                        auto_now=True,
+                        help_text="date and time at which a record was last updated",
+                        verbose_name="updated on",
+                    ),
+                ),
+                ("homeserver_hrid", models.CharField(unique=True)),
+                (
+                    "last_sync_token",
+                    models.CharField(
+                        blank=True,
+                        null=True,
+                        verbose_name="Last sync token (aka `next_batch`)",
+                    ),
+                ),
             ],
             options={
-                'db_table': 'hub_matrix_sync_state',
+                "db_table": "hub_matrix_sync_state",
             },
         ),
         migrations.CreateModel(
-            name='MatrixRoom',
+            name="MatrixRoom",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, help_text='primary key for the record as UUID', primary_key=True, serialize=False, verbose_name='id')),
-                ('created_at', models.DateTimeField(auto_now_add=True, help_text='date and time at which a record was created', verbose_name='created on')),
-                ('updated_at', models.DateTimeField(auto_now=True, help_text='date and time at which a record was last updated', verbose_name='updated on')),
-                ('backend_hrid', models.CharField()),
-                ('matrix_identifier', models.CharField(max_length=255)),
-                ('workgroup', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='matrix', to='core.workgroup')),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        help_text="primary key for the record as UUID",
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="id",
+                    ),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(
+                        auto_now_add=True,
+                        help_text="date and time at which a record was created",
+                        verbose_name="created on",
+                    ),
+                ),
+                (
+                    "updated_at",
+                    models.DateTimeField(
+                        auto_now=True,
+                        help_text="date and time at which a record was last updated",
+                        verbose_name="updated on",
+                    ),
+                ),
+                ("backend_hrid", models.CharField()),
+                ("matrix_identifier", models.CharField(max_length=255)),
+                (
+                    "workgroup",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="matrix",
+                        to="core.workgroup",
+                    ),
+                ),
             ],
             options={
-                'db_table': 'hub_matrix_workgroup',
-                'abstract': False,
-                'constraints': [models.UniqueConstraint(models.F('backend_hrid'), models.F('workgroup'), name='unique_matrixroom_per_backend')],
+                "db_table": "hub_matrix_workgroup",
+                "abstract": False,
+                "constraints": [
+                    models.UniqueConstraint(
+                        models.F("backend_hrid"),
+                        models.F("workgroup"),
+                        name="unique_matrixroom_per_backend",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
-            name='MatrixUser',
+            name="MatrixUser",
             fields=[
-                ('id', models.UUIDField(default=uuid.uuid4, editable=False, help_text='primary key for the record as UUID', primary_key=True, serialize=False, verbose_name='id')),
-                ('created_at', models.DateTimeField(auto_now_add=True, help_text='date and time at which a record was created', verbose_name='created on')),
-                ('updated_at', models.DateTimeField(auto_now=True, help_text='date and time at which a record was last updated', verbose_name='updated on')),
-                ('backend_hrid', models.CharField()),
-                ('matrix_identifier', models.CharField(max_length=255)),
-                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='matrix', to=settings.AUTH_USER_MODEL)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        help_text="primary key for the record as UUID",
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="id",
+                    ),
+                ),
+                (
+                    "created_at",
+                    models.DateTimeField(
+                        auto_now_add=True,
+                        help_text="date and time at which a record was created",
+                        verbose_name="created on",
+                    ),
+                ),
+                (
+                    "updated_at",
+                    models.DateTimeField(
+                        auto_now=True,
+                        help_text="date and time at which a record was last updated",
+                        verbose_name="updated on",
+                    ),
+                ),
+                ("backend_hrid", models.CharField()),
+                ("matrix_identifier", models.CharField(max_length=255)),
+                (
+                    "user",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="matrix",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
-                'db_table': 'hub_matrix_user',
-                'abstract': False,
-                'constraints': [models.UniqueConstraint(models.F('backend_hrid'), models.F('user'), name='unique_matrixuser_per_backend')],
+                "db_table": "hub_matrix_user",
+                "abstract": False,
+                "constraints": [
+                    models.UniqueConstraint(
+                        models.F("backend_hrid"),
+                        models.F("user"),
+                        name="unique_matrixuser_per_backend",
+                    )
+                ],
             },
         ),
     ]

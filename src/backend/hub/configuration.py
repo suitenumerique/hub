@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field, TypeAdapter, model_validator
 from core.configuration.values import SecretJsonFileValue
 from core.matrix.specification import (
     Identifier,
-    IdentifierKind,
     RoomAlias,
+    ServerName,
     UserIdentifier,
 )
 
@@ -33,7 +33,7 @@ class MatrixHomeserverConfig(BaseModel):
         ..., description="Local part of the AS bot user."
     )
     bot_localpart: str = Field(..., description="Local part of the bot user.")
-    server_name: str = Field(..., description="Name of the Matrix homeserver.")
+    server_name: ServerName = Field(..., description="Name of the Matrix homeserver.")
 
     # Optional fields for additional configuration
     timeout: int = Field(10, description="Timeout for API requests in seconds.")
@@ -45,20 +45,20 @@ class MatrixHomeserverConfig(BaseModel):
     @property
     def control_room_alias(self) -> RoomAlias:
         """Return the one reserved control-room alias for a homeserver."""
-        return RoomAlias(Identifier.unparse(
-            kind=RoomAlias.kind,
+        return Identifier.from_parts(
+            kind=RoomAlias.KIND,
             localpart=self.control_room_alias_localpart,
             domain=self.server_name,
-        ))
+        )
 
     @property
     def application_service_bot_mxid(self) -> UserIdentifier:
         """Return the Matrix ID of the AS bot user."""
-        return UserIdentifier(Identifier.unparse(
-            kind=UserIdentifier.kind,
+        return UserIdentifier.from_parts(
+            kind=UserIdentifier.KIND,
             localpart=self.application_service_bot_localpart,
             domain=self.server_name,
-        ))
+        )
 
     # @property
     # def bot_mxid(self) -> UserIdentifier:

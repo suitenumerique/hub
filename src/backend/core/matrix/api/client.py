@@ -93,7 +93,9 @@ class MatrixClient:
                 method=method, url=quoted_url, **kwargs
             ).raise_for_status()
         except httpx2.HTTPStatusError as e:
-            logger.error(f"Matrix API error: method={e.request.method} url={e.request.url} status_code={e.response.status_code} error={e.response.json()}")
+            logger.error(
+                f"Matrix API error: method={e.request.method} url={e.request.url} status_code={e.response.status_code} error={e.response.json()}"
+            )
             raise e
 
     @staticmethod
@@ -124,7 +126,7 @@ class MatrixClient:
         room_version: Optional[str] = None,
         topic: Optional[str] = None,
         visibility: Optional[str] = None,
-    ) -> dict:
+    ) -> RoomIdentifier:
         """
         Create a new room on the Matrix homeserver, as Hub bot user.
 
@@ -221,15 +223,17 @@ class MatrixClient:
         if topic:
             payload["topic"] = topic
 
-        return self._request(
-            "POST",
-            "/_matrix/client/v3/createRoom",
-            json=payload,
-            headers={
-                "Authorization": f"Bearer {self.homeserver_config.access_token}"
-            },
-            timeout=self.homeserver_config.timeout,
-        ).json()  # TODO: Return a Pydantic Model
+        return RoomIdentifier.parse(
+            self._request(
+                "POST",
+                "/_matrix/client/v3/createRoom",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {self.homeserver_config.access_token}"
+                },
+                timeout=self.homeserver_config.timeout,
+            ).json()["room_id"]
+        )
 
     # def resolve_room_alias(self, room_alias: str) -> Optional[str]:
     #     """Resolve a local room alias to its opaque Matrix room id."""
@@ -263,9 +267,7 @@ class MatrixClient:
     #             f"Matrix /directory/room returned invalid response ({self.homeserver_config.hrid}): {error}"
     #         ) from error
 
-    def room_state(
-        self, room_id: RoomIdentifier
-    ) -> list[ClientEvent]:
+    def room_state(self, room_id: RoomIdentifier) -> list[ClientEvent]:
         """Read the current room state."""
         response = self._request(
             "GET",
@@ -295,9 +297,7 @@ class MatrixClient:
             .json()["event_id"]
         )
 
-    def invite(
-        self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""
-    ):
+    def invite(self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""):
         response = self._request(
             "POST",
             t"/_matrix/client/v3/rooms/{room_id}/invite",
@@ -307,9 +307,7 @@ class MatrixClient:
             },
         )
 
-    def kick(
-        self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""
-    ):
+    def kick(self, room_id: RoomIdentifier, user_id: UserIdentifier, reason=""):
         self._request(
             "POST",
             t"/_matrix/client/v3/rooms/{room_id}/kick",
@@ -319,9 +317,7 @@ class MatrixClient:
             },
         )
 
-    def lookup(
-        self, addresses: list[Address]
-    ) -> dict[Address, UserIdentifier | None]:
+    def lookup(self, addresses: list[Address]) -> dict[Address, UserIdentifier | None]:
         # FIXME: Call /.well-known/matrix/client for `m.identity_server`
 
         response = self._request(
@@ -343,7 +339,9 @@ class MatrixClient:
                             address.medium.value,
                             hash_detail.lookup_pepper,
                         ]
-                    ).strip().encode(),
+                    )
+                    .strip()
+                    .encode(),
                 ).digest(),
                 # padded=False,  # FIXME: Python 3.15
             )
@@ -357,7 +355,7 @@ class MatrixClient:
             "/_matrix/identity/v2/lookup",
             json=IdentityLookupRequest(
                 addresses=list(addresses_by_hashes.keys()),
-                algorithm="sha256", # sha256 MUST be supported and is the preferred algorithm for lookups.
+                algorithm="sha256",  # sha256 MUST be supported and is the preferred algorithm for lookups.
                 pepper=hash_detail.lookup_pepper,
             ).model_dump_json(),
             headers={

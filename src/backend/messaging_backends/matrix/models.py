@@ -1,4 +1,5 @@
 """Matrix models used for data syncing."""
+
 import enum
 
 from django.db import models
@@ -8,7 +9,26 @@ from core.models import BaseModel, User, WorkGroup
 
 
 class RoomKind(enum.Enum):
-    WORKGROUP = "fr.gouv.numerique.lasuite.workgroup"
+    """https://spec.matrix.org/latest/client-server-api/#types"""
+
+    # Official Matrix types
+    NONE = None
+    MATRIX_SPACE = "m.space"
+    MATRIX_POLICY = "m.policy"
+
+    # Custom LaSuite types
+    LASUITE_WORKGROUP = "fr.gouv.numerique.lasuite.workgroup"
+
+    # Catch-all type
+    OTHER = "*"  # FIXME: Python 3.15: Use sentinel("OTHER") instead of an invalid namespaced identifier
+
+    @classmethod
+    def _missing_(cls, value):
+        if not value:  # Canonical form for falsy values (None, "", ...)
+            return cls.NONE
+        if value:  # Canonical form for any truthy value missing
+            return cls.OTHER
+        return None
 
 
 class MatrixResourceBaseModel(BaseModel):

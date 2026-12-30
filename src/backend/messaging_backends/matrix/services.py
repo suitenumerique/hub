@@ -7,7 +7,11 @@ from django.db import transaction
 
 from core.matrix.api.client import MatrixClient, RoomVisibility
 from core.matrix.api.models import Address
-from core.matrix.specification import Identifier, ThirdPartyIdentifierMedium
+from core.matrix.specification import (
+    Identifier,
+    RoomIdentifier,
+    ThirdPartyIdentifierMedium,
+)
 from core.models import User, WorkGroup
 
 from hub.configuration import (
@@ -164,10 +168,10 @@ class MatrixService:
     #     )
     #     return response["room_id"]
 
-    def _create_bare_room(self) -> str:
-        response = self.client.create_room(
+    def _create_bare_room(self) -> RoomIdentifier:
+        return self.client.create_room(
             creation_content={
-                "type": RoomKind.WORKGROUP.value,
+                "type": RoomKind.LASUITE_WORKGROUP.value,
             },
             is_direct=False,
             preset="private_chat",
@@ -175,7 +179,6 @@ class MatrixService:
             topic=None,
             visibility=RoomVisibility.PRIVATE,
         )
-        return response["room_id"]
 
     def reconcile_workgroup(
         self, workgroup: WorkGroup
@@ -199,7 +202,9 @@ class MatrixService:
         wanted_state = RoomState.from_database(room, members)
         if current_state != wanted_state:
             differ = RoomStateDiffer(room, self.client, current_state, wanted_state)
-            differ.bring_to_state(extra_members={self.config.application_service_bot_mxid})
+            differ.bring_to_state(
+                extra_members={self.config.application_service_bot_mxid}
+            )
 
         return room, members
 

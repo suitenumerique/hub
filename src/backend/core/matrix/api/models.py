@@ -39,15 +39,15 @@ class IdentityLookupRequest(BaseModel):
 
 
 class IdentityLookupResponse(BaseModel):
-    mappings: dict[str, str]  # TODO: dict[str, UserID]
+    mappings: dict[str, UserIdentifier]
 
 
 class ClientEvent(BaseModel):
     content: dict
-    event_id: str  # TODO: EventID(MatrixIdentifier)
+    event_id: EventIdentifier
     origin_server_ts: datetime.datetime
-    room_id: str  # TODO: RoomID(MatrixIdentifier)
-    sender: str  # TODO: UserID(MatrixIdentifier)
+    room_id: RoomIdentifier
+    sender: UserIdentifier
     state_key: str | None
     sticky: dict | None = None  # TODO: StickyData
     kind: EventKind = Field(alias="type")
