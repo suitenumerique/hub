@@ -16,11 +16,7 @@ import {
 
 import type { ChatEventListener } from "../Driver";
 
-import {
-  isFollowedThread,
-  isOwnEcho,
-  isThreadReplyMessage,
-} from "./matrixEventMapping";
+import { isFollowedThread, isThreadReplyMessage } from "./matrixEventMapping";
 import { isGlobalMuteEnabled, isRoomMuted } from "./matrixNotificationLevels";
 import {
   matrixRoomToLocalChat,
@@ -115,7 +111,6 @@ export const subscribeToIncomingMatrixEvents = (
       event.isState() ||
       event.isRedacted() ||
       event.isDecryptionFailure() ||
-      isOwnEcho(event) ||
       event.getType() !== EventType.RoomMessage ||
       event.getRelation()?.rel_type === RelationType.Replace ||
       room.getMyMembership() !== KnownMembership.Join
@@ -150,8 +145,7 @@ export const subscribeToIncomingMatrixEvents = (
       !joined.has(roomId) ||
       event.isState() ||
       event.isRedacted() ||
-      event.getSender() === self ||
-      isOwnEcho(event)
+      event.getSender() === self
     )
       return;
     currentBatch.set(id, event);

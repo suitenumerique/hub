@@ -91,6 +91,7 @@ const makeRoom = (
   reactionsByEvent: Record<string, SeedReaction[]> = {},
   eventsById: Record<string, MatrixEvent> = {},
   threadsById: Record<string, Thread> = {},
+  localEchoes: Record<string, MatrixEvent> = {},
 ): Room =>
   ({
     roomId: ROOM_ID,
@@ -105,6 +106,7 @@ const makeRoom = (
     },
     getThread: (threadId: string) => threadsById[threadId] ?? null,
     findEventById: (eventId: string) => eventsById[eventId],
+    getEventForTxnId: (txnId: string) => localEchoes[txnId],
     relations: {
       getChildEventsForEvent: (eventId: string) => {
         const reactions = reactionsByEvent[eventId];
@@ -159,8 +161,24 @@ describe("timelineEventToChatEvent (real-time sync mapping)", () => {
     });
   });
 
+  it("delivers a message this device sent before a reload", () => {
+    const event = makeMessageEvent({
+      sender: SELF_ID,
+      body: "mine",
+      id: "$sent:localhost",
+      transactionId: "m1729-1",
+    });
+
+    expect(
+      timelineEventToChatEvent(event, makeRoom(), SELF_ID)[0],
+    ).toMatchObject({
+      type: "message:new",
+      message: { id: "$sent:localhost", authorId: "me" },
+    });
+  });
+
   it.each([EventType.RoomMessage, EventType.RoomMessageEncrypted])(
-    "suppresses this session's %s echoes before the coarse fallback",
+    "suppresses this page's %s echoes before the coarse fallback",
     (type) => {
       const txnTagged = makeMessageEvent({
         sender: SELF_ID,
@@ -175,9 +193,8 @@ describe("timelineEventToChatEvent (real-time sync mapping)", () => {
         status: "sending",
       });
 
-      expect(timelineEventToChatEvent(txnTagged, makeRoom(), SELF_ID)).toEqual(
-        [],
-      );
+      const room = makeRoom({}, {}, {}, { "m1729-1": inFlight });
+      expect(timelineEventToChatEvent(txnTagged, room, SELF_ID)).toEqual([]);
       expect(timelineEventToChatEvent(inFlight, makeRoom(), SELF_ID)).toEqual(
         [],
       );

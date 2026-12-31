@@ -59,6 +59,8 @@ and this project adheres to
 - 🐛(frontend) Show the tooltips of the left panel in full, over the chat.
 - 🐛(frontend) List the direct messages created or accepted in the Hub among the
   people in Tchap and Element, no longer among the rooms.
+- 🐛(frontend) Keep showing a message sent just before a reload. It could stay
+  missing, or be marked as not sent.
 - 🐛(frontend) Ask the browser to keep the Hub's data when disk space runs
   low, as Element does, and tell PostHog whether it does. Without it, Chrome
   and the browsers built on it can delete the encryption keys of the device,

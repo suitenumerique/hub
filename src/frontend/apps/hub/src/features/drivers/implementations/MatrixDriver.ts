@@ -4053,7 +4053,7 @@ export class MatrixDriver extends Driver {
     };
     const emitThreadChanged = (thread: Thread, event?: MatrixEvent) => {
       // The optimistic mutation owns this session's local/remote echo.
-      if (event && isOwnEcho(event)) {
+      if (event && isOwnEcho(event, thread.room)) {
         return;
       }
       const roomId = thread.room.roomId;
@@ -4113,10 +4113,10 @@ export class MatrixDriver extends Driver {
      * echo of an id the driver just wrote. Both are already on screen through the
      * optimistic mutation, so the bridge must stay silent.
      */
-    const isOwnThreadEcho = (event: MatrixEvent): boolean => {
+    const isOwnThreadEcho = (event: MatrixEvent, room: Room): boolean => {
       const eventId = event.getId();
       return (
-        isOwnEcho(event) ||
+        isOwnEcho(event, room) ||
         (eventId !== undefined && this.sentThreadReplyEventIds.has(eventId))
       );
     };
@@ -4173,7 +4173,7 @@ export class MatrixDriver extends Driver {
         !event.isThreadRoot &&
         event.getRelation()?.rel_type === RelationType.Thread
       ) {
-        if (isOwnThreadEcho(event)) {
+        if (isOwnThreadEcho(event, room)) {
           return;
         }
         const threadId = event.threadRootId;
@@ -4218,7 +4218,7 @@ export class MatrixDriver extends Driver {
         // The optimistic mutation owns this session's local/remote echo. Other
         // devices are reconciled against the homeserver because the SDK's
         // IndexedDB relation container may still hold an older local echo.
-        if (isOwnEcho(event)) {
+        if (isOwnEcho(event, room)) {
           return;
         }
         const relation = event.getRelation();
@@ -4435,7 +4435,10 @@ export class MatrixDriver extends Driver {
       }
       // The optimistic mutation owns this session's reaction removal, as
       // `onTimeline` does for additions: a snapshot here could race a re-add.
-      if (target?.getType() === EventType.Reaction && isOwnEcho(redaction)) {
+      if (
+        target?.getType() === EventType.Reaction &&
+        isOwnEcho(redaction, room)
+      ) {
         return;
       }
       if (
@@ -4652,7 +4655,7 @@ export class MatrixDriver extends Driver {
       if (toStartOfTimeline || !reply) {
         return;
       }
-      if (isOwnThreadEcho(reply)) {
+      if (isOwnThreadEcho(reply, thread.room)) {
         return;
       }
       const replyKey = scopedThreadReplyKey(thread, reply);
@@ -4905,7 +4908,7 @@ export class MatrixDriver extends Driver {
               if (pending) pending.chatChanged = true;
             } else if (
               update.type === "thread:reply" &&
-              isOwnThreadEcho(event)
+              isOwnThreadEcho(event, room)
             ) {
               // The send mutation owns this session's reply row.
             } else if (update.type === "thread:reply") {
@@ -4918,7 +4921,7 @@ export class MatrixDriver extends Driver {
         // A send mutation already published this session's reply. Decryption
         // can precede its insertion in the SDK thread timeline; refetching now
         // would replace that confirmed reply with an incomplete projection.
-        if (pending && isThreadEvent && !isOwnThreadEcho(event)) {
+        if (pending && isThreadEvent && !isOwnThreadEcho(event, room)) {
           pending.threadsChanged = true;
         }
         if (pending && !decryptionFlushQueued) {

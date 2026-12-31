@@ -1328,20 +1328,26 @@ export const sendResponseToChatMessage = (
 });
 
 /**
- * True when `event` is THIS session's own outgoing echo — a local echo still in
- * flight (`status` set) or the remote echo the homeserver returned to the
- * sending device (`unsigned.transaction_id` / a local `txnId`). Those are
- * reconciled by the composer hook's optimistic→replace flow, so the sync bridge
- * must not re-broadcast them (that would duplicate the bubble).
+ * True when `event` is the echo of something THIS page sent — its local echo,
+ * which keeps its `txnId` once sent, or the copy the homeserver returned while
+ * the SDK still knows that local echo. Those are reconciled by the composer
+ * hook's optimistic→replace flow, so the sync bridge must not re-broadcast them
+ * (that would duplicate the bubble).
  *
- * Deliberately NARROWER than "sent by the current user": the same user sending
- * from ANOTHER device (e.g. Element) carries no local txn id here, so that
- * message is delivered live like any other incoming one.
+ * Deliberately NARROWER than "sent by the current user", or even by this device:
+ * a message from Element, or one sent before a reload, is delivered live like
+ * any other incoming one. The latter still has its `transaction_id`, but no row
+ * shows it when the page opened from a cache older than the message.
  */
-export const isOwnEcho = (event: MatrixEvent): boolean =>
-  event.status !== null ||
-  Boolean(event.getUnsigned()?.transaction_id) ||
-  Boolean(event.getTxnId());
+export const isOwnEcho = (event: MatrixEvent, room: Room): boolean => {
+  const transactionId = event.getUnsigned()?.transaction_id;
+  return (
+    event.status !== null ||
+    Boolean(event.getTxnId()) ||
+    (transactionId !== undefined &&
+      room.getEventForTxnId(transactionId) !== undefined)
+  );
+};
 
 /**
  * Translates a single LIVE timeline event into the fine-grained `ChatEvent`s the
@@ -1351,7 +1357,7 @@ export const isOwnEcho = (event: MatrixEvent): boolean =>
  * A plain message becomes `message:new`, an edit becomes `message:updated`, and
  * a thread reply refreshes only the thread slices and its root summary.
  * Reactions become targeted cache patches; other non-text activity stays coarse
- * (`chat:changed`). This session's own message or redaction echo returns `[]`
+ * (`chat:changed`). This page's own message or redaction echo returns `[]`
  * because the optimistic flow already rendered it.
  */
 export const timelineEventToChatEvent = (
@@ -1367,7 +1373,7 @@ export const timelineEventToChatEvent = (
     (event.getType() === EventType.RoomMessage ||
       event.getType() === EventType.RoomMessageEncrypted ||
       event.getType() === EventType.RoomRedaction) &&
-    isOwnEcho(event)
+    isOwnEcho(event, room)
   ) {
     return [];
   }
