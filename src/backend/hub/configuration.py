@@ -29,44 +29,13 @@ class MatrixHomeserverConfig(BaseModel):
     hrid: str = Field(..., description="Human-readable identifier for the homeserver.")
     url: str = Field(..., description="The URL of the Matrix homeserver.")
     access_token: str = Field(..., description="Access token for the bot user.")
-    application_service_bot_localpart: str = Field(
-        ..., description="Local part of the AS bot user."
+    application_service_bot: UserIdentifier = Field(
+        ..., description="Fully qualified name of the AS bot user."
     )
-    bot_localpart: str = Field(..., description="Local part of the bot user.")
-    server_name: ServerName = Field(..., description="Name of the Matrix homeserver.")
 
     # Optional fields for additional configuration
     timeout: int = Field(10, description="Timeout for API requests in seconds.")
     sync_timeout: int = Field(30, description="Timeout for sync requests in seconds.")
-    control_room_alias_localpart: str = Field(
-        "_hub_control", description="Local part of the Hub control room alias."
-    )
-
-    @property
-    def control_room_alias(self) -> RoomAlias:
-        """Return the one reserved control-room alias for a homeserver."""
-        return Identifier.from_parts(
-            kind=RoomAlias.KIND,
-            localpart=self.control_room_alias_localpart,
-            domain=self.server_name,
-        )
-
-    @property
-    def application_service_bot_mxid(self) -> UserIdentifier:
-        """Return the Matrix ID of the AS bot user."""
-        return UserIdentifier.from_parts(
-            kind=UserIdentifier.KIND,
-            localpart=self.application_service_bot_localpart,
-            domain=self.server_name,
-        )
-
-    # @property
-    # def bot_mxid(self) -> UserIdentifier:
-    #     """Return the Matrix ID of the bot user."""
-    #     return UserIdentifier.unparse(
-    #         localpart=self.bot_localpart,
-    #         domain=self.server_name,
-    #     )
 
 
 # global messaging backend configuration
@@ -85,7 +54,7 @@ class MessagingBackendConfig(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_kind_specific_config(self) -> "MessagingBackendConfig":
+    def _validate_kind_specific_config(self) -> "MessagingBackendConfig":
         """Enforce required config depending on messaging backend kind."""
         if self.kind is MessagingBackendKind.MATRIX and not self.matrix_homeservers:
             raise ValueError(

@@ -33,7 +33,6 @@ class RoomKind(enum.Enum):
 
 class MatrixResourceBaseModel(BaseModel):
     backend_hrid = models.CharField()
-    # TODO: Type to MatrixIdentifier()
     matrix_identifier = models.CharField(
         # https://spec.matrix.org/latest/appendices/#common-identifier-format: MUST NOT exceed 255 bytes
         max_length=255,

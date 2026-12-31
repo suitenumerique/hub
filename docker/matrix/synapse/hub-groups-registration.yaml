@@ -8,10 +8,7 @@ namespaces:
   users:
     # The registered control bot and any API-provisioned bot siblings
     # (@hub-bot-*). Declaring them here (exclusive) lets the Application
-    # Service register/provision these users over the C-S register endpoint.
+    # Service register/provision these users over the Client-Server /register endpoint.
     - exclusive: true
       regex: '^@hub-bot(-.*)?:localhost$'
-  aliases:
-    - exclusive: true
-      regex: '^#_hub_control:localhost$'
   rooms: []
