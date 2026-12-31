@@ -9,6 +9,7 @@ import type { ChatRef } from "@/features/drivers/types";
 
 import { chatHref, sameChatRef } from "../chatRefs";
 import { findListedChat } from "../hooks/useChat";
+import { isPageActive } from "../hooks/usePageActive";
 
 import { NotificationSound } from "./NotificationSound";
 import { NotificationPermission } from "./notificationPermission";
@@ -87,8 +88,7 @@ export const useChatNotifications = (
           return;
 
         // Capture focus before a permission prompt can change it.
-        const focused =
-          document.visibilityState === "visible" && document.hasFocus();
+        const focused = isPageActive();
         const ref: ChatRef = { accountId, chatId: event.chatId };
         const notificationsAllowed =
           window.isSecureContext &&

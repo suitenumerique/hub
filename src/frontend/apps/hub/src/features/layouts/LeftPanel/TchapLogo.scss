@@ -1,58 +1,28 @@
-.hub__tchap-logo {
-  position: relative;
+// The drawings are masks: the theme gives their colour, the blue of logo1.
+.hub__tchap-logo,
+.hub__tchap-logo-mark {
   display: block;
-  width: 108px;
+  flex: 0 0 auto;
+  background-color: var(--c--contextuals--content--logo1);
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.hub__tchap-logo {
+  width: 149px;
   height: 40px;
-  overflow: hidden;
+  // Only its shape counts here, so one of the two themes' files is enough.
+  mask-image: url("/assets/tchap-logo-light.svg");
 
   &--large {
-    width: 216px;
+    width: 298px;
     height: 80px;
-  }
-
-  // Proportional to the logo box so every size keeps the same drawing.
-  &__mark {
-    position: absolute;
-    inset: 10% 66.667% 10% 3.704%;
-    overflow: hidden;
-  }
-
-  // The drawings are masks: the theme gives their colours, the blue of
-  // logo1 and the red of logo2.
-  &__asset,
-  &__wordmark {
-    position: absolute;
-    display: block;
-    background-color: var(--c--contextuals--content--logo1);
-    mask-position: center;
-    mask-repeat: no-repeat;
-    mask-size: 100% 100%;
-  }
-
-  &__asset {
-    &--primary {
-      inset: 8.07% 23.99% 6.25% 4.5%;
-      mask-image: url("/assets/tchap-logo-mark-1.svg");
-    }
-
-    &--secondary {
-      inset: 41.37% 6.24% 6.27% 49.04%;
-      background-color: var(--c--contextuals--content--logo2);
-      mask-image: url("/assets/tchap-logo-mark-2.svg");
-    }
-  }
-
-  &__wordmark {
-    inset: 28.13% 4.29% 15.14% 37.5%;
-    mask-image: url("/assets/tchap-logo-wordmark.svg");
   }
 }
 
-// The mark alone keeps the square box `&__mark` has inside the full logo.
 .hub__tchap-logo-mark {
-  position: relative;
-  display: block;
-  flex: 0 0 auto;
   width: 32px;
   height: 32px;
+  mask-image: url("/assets/tchap-logo-mark.svg");
 }

@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import type { UseMainTimelineUnreadResult } from "./useMainTimelineUnread";
 import type { MarkedUnreadGate } from "./useMarkedUnreadGate";
+import { usePageActive } from "./usePageActive";
 
 // Time at the latest messages, with the page in front, before reading them.
 const READ_DWELL_MS = 250;
-
-const isPageActive = () =>
-  document.visibilityState === "visible" && document.hasFocus();
 
 /**
  * Opening reads the whole conversation: what is left to read arrived after it,
@@ -28,20 +26,7 @@ export const useReadAtLatest = ({
   unread: UseMainTimelineUnreadResult;
   markedUnread: MarkedUnreadGate;
 }): void => {
-  const [isActive, setIsActive] = useState(isPageActive);
-
-  useEffect(() => {
-    const update = () => setIsActive(isPageActive());
-    update();
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.removeEventListener("focus", update);
-      window.removeEventListener("blur", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
+  const isActive = usePageActive();
 
   // A receipt behind the latest events moves here too, with nothing left to
   // read: the conversation may have been open in the background meanwhile.

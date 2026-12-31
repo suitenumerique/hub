@@ -51,6 +51,8 @@ export type ChatListContext = {
   /** The accounts that can have such sections. */
   sectionAccountIds: AccountId[];
   onNewSection: (chat: Chat) => void;
+  /** Off with the unread filter, which hides some of the places to go to. */
+  canDrag: boolean;
   /** The item on its way to its place, which shows once it is there. */
   landingKey: string | null;
   /** The conversations that stay while the others fade out, if any does. */
@@ -102,6 +104,7 @@ const ChatListItem = ({
     data: { item: { kind: "chat", chat } satisfies DragItem },
     // An invitation has no place in a section yet.
     disabled:
+      !context.canDrag ||
       isInvitationChat(chat) ||
       !context.sectionAccountIds.includes(chat.accountId),
   });
@@ -203,11 +206,8 @@ type ChatSectionProps = {
   showNewChat?: boolean;
   /** What the user can do with the section, at the end of its header. */
   menu?: ReactNode;
-  /**
-   * The section itself when it can be dragged: one of the user's, with the
-   * unread filter off, as it hides some of the sections around.
-   */
-  draggableSection?: CustomChatSection;
+  /** The section itself when it is one of the user's, which can be dragged. */
+  customSection?: CustomChatSection;
   /** Whether the dragged item would find its place there by itself. */
   isDropTarget: boolean;
   listContext: ChatListContext;
@@ -222,7 +222,7 @@ export const ChatSection = memo(function ChatSection({
   scrollParent,
   showNewChat = false,
   menu,
-  draggableSection,
+  customSection,
   isDropTarget,
   listContext,
 }: ChatSectionProps) {
@@ -237,10 +237,10 @@ export const ChatSection = memo(function ChatSection({
   const { setNodeRef: setDroppableRef } = useDroppable({ id: sectionKey });
   const header = useDraggable({
     id: `section:${sectionKey}`,
-    data: draggableSection && {
-      item: { kind: "section", section: draggableSection } satisfies DragItem,
+    data: customSection && {
+      item: { kind: "section", section: customSection } satisfies DragItem,
     },
-    disabled: !draggableSection,
+    disabled: !customSection || !listContext.canDrag,
   });
 
   // Virtuoso reads a list's offset in the shared scroll parent again only on

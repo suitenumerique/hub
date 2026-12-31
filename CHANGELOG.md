@@ -37,6 +37,9 @@ and this project adheres to
   the account. #177
 - ✨(frontend) Animate the chat list, unless the user prefers reduced motion:
   chats that move, unread dots, the unread filter, drag and drop. #177 #209
+- ✨(frontend) Tell in the browser tab that messages arrived while it was not in
+  front: the number of chats concerned before its title, and a dot on its icon.
+  Coming back to the tab clears both. #49
 
 ### Changed
 
@@ -44,6 +47,9 @@ and this project adheres to
   the one being written, and highlight one's own mentions. #177
 - 💄(frontend) No longer add a colon after a mention that starts a message. #177
 - 💄(frontend) Rename the "General" tab of the settings to "Appearance". #177
+- 💄(frontend) Show the Tchap Lab logo and mark in place of the Tchap ones: in
+  the app, on the home, sign-in and loading screens, in the browser tab, with a
+  lighter icon when the system is dark, and in the desktop notifications. #139
 - 💄(frontend) Keep the name of a section in view while its chats scroll under
   it. #177
 - 💄(frontend) Space the buttons of the "Chat connection interrupted" screen,

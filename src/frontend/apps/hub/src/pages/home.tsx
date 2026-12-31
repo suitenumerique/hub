@@ -98,7 +98,7 @@ const HomePageContent = () => {
             `TchapLogo` cannot reach it. */}
         <Footer
           {...footerCustomization}
-          logo={{ src: `/assets/tchap-logo-${theme}.svg`, alt: "Tchap" }}
+          logo={{ src: `/assets/tchap-logo-${theme}.svg`, alt: "Tchap Lab" }}
         />
       </MainLayout>
     </div>

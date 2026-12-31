@@ -85,7 +85,20 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
       <Head>
         <title>{t("LaSuite Tchap v2")}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="/assets/favicon.png" type="image/png" />
+        <link
+          key="favicon-light"
+          rel="icon"
+          href="/assets/favicon.png"
+          type="image/png"
+          media="(prefers-color-scheme: light)"
+        />
+        <link
+          key="favicon-dark"
+          rel="icon"
+          href="/assets/favicon-dark.png"
+          type="image/png"
+          media="(prefers-color-scheme: dark)"
+        />
       </Head>
       <div className="hub__desktop-app">
         <QueryClientProvider client={queryClient}>

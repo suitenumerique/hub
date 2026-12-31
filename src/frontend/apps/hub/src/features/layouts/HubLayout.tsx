@@ -6,6 +6,7 @@ import { ActiveChatProvider } from "@/features/chat/ActiveChatContext";
 import { EncryptionVerificationListener } from "@/features/chat/components/EncryptionVerificationListener";
 import { useChatEvents } from "@/features/chat/hooks/useChatEvents";
 import { MessageUnlockProvider } from "@/features/chat/MessageUnlockContext";
+import { UnseenChatsHead } from "@/features/chat/notifications/UnseenChatsHead";
 import { useChatNotifications } from "@/features/chat/notifications/useChatNotifications";
 import { ConversationSearchModal } from "@/features/chat/search/ConversationSearchModal";
 import { useDriverEntries } from "@/features/drivers/DriverRegistry";
@@ -84,6 +85,7 @@ export const HubLayout = ({ children, requireAuth = true }: HubLayoutProps) => {
           >
             {user && (
               <>
+                <UnseenChatsHead />
                 <SettingsModal />
                 <EncryptionVerificationListener />
               </>

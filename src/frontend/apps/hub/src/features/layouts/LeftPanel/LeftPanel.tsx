@@ -19,6 +19,7 @@ import { useDriverEntries } from "@/features/drivers/DriverRegistry";
 import { AccountSelector } from "@/features/layouts/components/AccountSelector/AccountSelector";
 
 import { ChatDragOverlay } from "./ChatDragOverlay";
+import { ChatDropAreas } from "./ChatDropAreas";
 import { acceptsChat } from "./chatListDrag";
 import { type ChatListContext, ChatSection } from "./ChatSection";
 import { DropLine, hasDropLine } from "./DropLine";
@@ -54,19 +55,18 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
 
   const { dialog, openNewSection, openRename } = useSectionDialog();
 
-  const [sections, allSections] = useMemo(() => {
-    const accountIds = entries.map((entry) => entry.accountId);
-    const listed = buildChatList(filter.chats, organisations, accountIds);
-    return [
-      listed,
-      filter.isOn
-        ? buildChatList(chats.chats, organisations, accountIds)
-        : listed,
-    ];
-  }, [filter.chats, filter.isOn, chats.chats, organisations, entries]);
+  const sections = useMemo(
+    () =>
+      buildChatList(
+        filter.chats,
+        organisations,
+        entries.map((entry) => entry.accountId),
+      ),
+    [filter.chats, organisations, entries],
+  );
   const drag = useChatListDrag({
     list: scrollParent,
-    sections: allSections,
+    sections,
     organisations,
     onNewSection: (chat, area) => openNewSection(chat, "drag_and_drop", area),
   });
@@ -82,6 +82,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
         .filter(({ driver }) => driver.supportsChatSections)
         .map(({ accountId }) => accountId),
       onNewSection: (chat) => openNewSection(chat, "menu"),
+      canDrag: !filter.isOn,
       landingKey: drag.landingKey,
       stayingKeys: filter.stayingKeys,
     }),
@@ -90,6 +91,7 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
       unreadLookup,
       organisations,
       openNewSection,
+      filter.isOn,
       drag.landingKey,
       filter.stayingKeys,
     ],
@@ -104,12 +106,16 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
         if (section.chats.length > 0) {
           return true;
         }
-        // Every place the dragged conversation can go to shows.
+        // Every place the dragged conversation can go to shows, the favourites
+        // in the header.
         if (draggedChat) {
-          return acceptsChat(
-            section,
-            draggedChat,
-            organisations[draggedChat.accountId]?.splitsOtherChats ?? false,
+          return (
+            section.kind !== "favourites" &&
+            acceptsChat(
+              section,
+              draggedChat,
+              organisations[draggedChat.accountId]?.splitsOtherChats ?? false,
+            )
           );
         }
         // An empty section of the user's stays, to be filled or removed, except
@@ -166,22 +172,15 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
   }, []);
 
   // The top floats over the list outside its scroll, as the footer does, so
-  // the wheel over it leaves the list still. The list starts below it, at a
-  // height that changes with what it shows, and the scrollbar runs between the
-  // two.
+  // the wheel over it leaves the list still. The list starts below it, and the
+  // scrollbar runs between the two.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const top = topRef.current;
     const footer = footerRef.current;
     if (!panel || !top || !footer || !scrollParent) return;
-    let topHeight = top.offsetHeight;
     const observer = new ResizeObserver(() => {
       panel.style.setProperty("--hub-lp-top-height", `${top.offsetHeight}px`);
-      // Scrolled, the list stays still when the area for a new section shows.
-      if (scrollParent.scrollTop > 0) {
-        scrollParent.scrollTop += top.offsetHeight - topHeight;
-      }
-      topHeight = top.offsetHeight;
       panel.style.setProperty(
         "--hub-lp-footer-height",
         `${footer.offsetHeight}px`,
@@ -205,6 +204,13 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
         data-dragging={drag.item !== null || undefined}
       >
         <div ref={topRef} className="hub__left-panel__top">
+          <ChatDropAreas
+            isOpen={draggedChat !== null}
+            hasFavourites={listedSections.some(
+              ({ kind }) => kind === "favourites",
+            )}
+            target={drag.target}
+          />
           <LeftPanelHeader
             onSearch={
               entries.some(({ driver }) => driver.supportsConversationSearch)
@@ -214,27 +220,14 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
             isFilterOn={filter.isOn}
             onToggleFilter={filter.toggle}
           />
-          {/* Always there, to open and close. */}
-          <div
-            className="hub__left-panel__new-section-slot"
-            data-open={draggedChat !== null || undefined}
-          >
-            <div>
-              <div
-                data-new-section
-                className="hub__left-panel__new-section"
-                data-over={drag.target?.kind === "new-section" || undefined}
-              >
-                {t("Drop your chat here to create a new section")}
-              </div>
-            </div>
-          </div>
         </div>
 
         <div
           className="hub__left-panel__scroll"
           ref={setScrollParent}
           onScroll={(event) => setIsScrolled(event.currentTarget.scrollTop > 0)}
+          // The browser would drag the links by itself.
+          onDragStart={(event) => event.preventDefault()}
         >
           <div ref={setContent} className="hub__left-panel__content">
             {listedSections.map((section) => (
@@ -253,10 +246,8 @@ export const LeftPanel = ({ onSearch }: { onSearch: () => void }) => {
                   !chats.isError
                 }
                 menu={menuOf(section)}
-                draggableSection={
-                  section.kind === "custom" && !filter.isOn
-                    ? section.section
-                    : undefined
+                customSection={
+                  section.kind === "custom" ? section.section : undefined
                 }
                 isDropTarget={
                   drag.target?.kind === "in-section" &&

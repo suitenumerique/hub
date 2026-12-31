@@ -43,6 +43,8 @@ type MessageUnlock = {
   session: UnlockSession | null;
   /** The messages are unlocked: the card says so before it leaves. */
   isDone: boolean;
+  /** The tab says so in its title, over anything else it could tell. */
+  isTabToConfirm: boolean;
   /** Accounts verified from the card, on this page. */
   verifiedAccountIds: readonly AccountId[];
   /** To call with the `verify` command. */
@@ -132,15 +134,25 @@ export const MessageUnlockProvider = ({ children }: PropsWithChildren) => {
     return () => window.clearTimeout(timer);
   }, [isOver, isDone, stableStop]);
 
+  const isTabToConfirm =
+    session?.device === "tab" && UNCONFIRMED_PHASES.includes(phase);
+
   const value = useMemo(
-    () => ({ session, isDone, verifiedAccountIds, start, stop: stableStop }),
-    [session, isDone, verifiedAccountIds, start, stableStop],
+    () => ({
+      session,
+      isDone,
+      isTabToConfirm,
+      verifiedAccountIds,
+      start,
+      stop: stableStop,
+    }),
+    [session, isDone, isTabToConfirm, verifiedAccountIds, start, stableStop],
   );
 
   return (
     <MessageUnlockContext.Provider value={value}>
       {/* Helps to come back from the tab that shows the emojis. */}
-      {session?.device === "tab" && UNCONFIRMED_PHASES.includes(phase) && (
+      {isTabToConfirm && (
         <Head>
           <title>{t("🔐 To confirm · LaSuite Tchap v2")}</title>
         </Head>

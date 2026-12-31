@@ -68,13 +68,19 @@ const ignoreNextClick = () => {
   );
 };
 
+/**
+ * The list scrolls when the pointer is this close to its ends, in pixels. The
+ * top and the footer of the panel cover about half of it.
+ */
+const SCROLL_EDGE = 93;
+
 /** Longer than the list takes to show a move. */
 const MOVE_TIMEOUT_MS = 500;
 
 type ChatListDragParams = {
   /** The element that scrolls the list. */
   list: HTMLElement | null;
-  /** Every conversation, whatever the filter shows. */
+  /** Every conversation: nothing is dragged while a filter hides some. */
   sections: ChatListSection[];
   organisations: ChatOrganisations;
   /** Also gets the area the conversation was dropped on. */
@@ -106,6 +112,7 @@ export const useChatListDrag = ({
   // Kept here: dnd-kit forgets the data of a row that is no longer rendered,
   // as when the list scrolls away from it.
   const itemRef = useRef<DragItem | null>(null);
+  const isOverDropAreaRef = useRef(false);
 
   const detectCollisions: CollisionDetection = ({
     droppableContainers,
@@ -126,6 +133,7 @@ export const useChatListDrag = ({
       organisations[accountId]?.splitsOtherChats ?? false,
       pointerCoordinates,
     );
+    isOverDropAreaRef.current = !zone.sectionKey && zone.target !== null;
     // dnd-kit scrolls what is around the hovered section, or around the dragged
     // row, which is no longer rendered once the list scrolls away from it:
     // there is always a section.
@@ -229,11 +237,16 @@ export const useChatListDrag = ({
       sensors,
       accessibility: ACCESSIBILITY,
       collisionDetection: detectCollisions,
-      // Only the list, up and down.
+      // Only the list, up and down. It stays still while the user aims at an
+      // area of the header.
       autoScroll: {
-        // The top of the panel covers a good part of the upper one.
-        threshold: { x: 0, y: 0.3 },
-        canScroll: (element) => element === list,
+        threshold: {
+          x: 0,
+          // A share of its height.
+          y:
+            item && list ? Math.min(0.3, SCROLL_EDGE / list.clientHeight) : 0.3,
+        },
+        canScroll: (element) => element === list && !isOverDropAreaRef.current,
       },
       onDragStart: ({ active }: DragStartEvent) => {
         const dragged = (active.data.current as { item: DragItem }).item;

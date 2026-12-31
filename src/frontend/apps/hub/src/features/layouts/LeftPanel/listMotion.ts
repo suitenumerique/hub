@@ -25,7 +25,7 @@ const itemKeyOf = (item: Element): string =>
 export const sectionItemKey = (sectionKey: string): string =>
   `${SECTION_ITEM_PREFIX}${sectionKey}`;
 
-const sectionHeaderOf = (section: Element): Element =>
+export const sectionHeaderOf = (section: Element): Element =>
   section.querySelector(SECTION_HEADER) ?? section;
 
 const itemsOf = (content: Element): HTMLElement[] => [

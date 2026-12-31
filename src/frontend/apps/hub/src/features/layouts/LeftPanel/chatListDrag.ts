@@ -6,6 +6,8 @@ import { chatKey } from "@/features/chat/chatRefs";
 import { FAVOURITES_SECTION_ID } from "@/features/drivers/chatSections";
 import type { Chat } from "@/features/drivers/types";
 
+import { sectionHeaderOf } from "./listMotion";
+
 /** What the user drags in the conversation list. */
 export type DragItem =
   | { kind: "chat"; chat: Chat }
@@ -97,7 +99,7 @@ const sideOf = (element: Element, { y }: Point): DropSide => {
 /**
  * The section under the pointer, or the one above it between two of them. Read
  * in the live layout, as all of this: only the rows near the view are rendered,
- * and the list moves when the area for a new section shows.
+ * and the list moves when its empty sections show.
  */
 const sectionElementAt = (
   list: Element,
@@ -117,8 +119,35 @@ const sectionElementAt = (
   );
 };
 
+/**
+ * The place at this height among the conversations of an open section. Its
+ * title stands for the one right below it: the top of the section, unless its
+ * first conversations are scrolled under the title.
+ */
+const placeAt = (
+  section: Element,
+  point: Point,
+): { chatKey: string; side: DropSide } | null => {
+  const y = Math.max(
+    point.y,
+    sectionHeaderOf(section).getBoundingClientRect().bottom,
+  );
+  const rows = [...section.querySelectorAll("[data-chat-key]")];
+  const row =
+    rows.find((element) => element.getBoundingClientRect().bottom > y) ??
+    // Below its last conversation.
+    rows.at(-1);
+  const key = row?.getAttribute("data-chat-key");
+  return row && key
+    ? { chatKey: key, side: sideOf(row, { ...point, y }) }
+    : null;
+};
+
 export type DropZone = {
-  /** The hovered section, even when nothing would change there. */
+  /**
+   * The hovered section of the list, even when nothing would change there.
+   * `null` over ChatDropAreas, which have a target.
+   */
   sectionKey: string | null;
   target: DropTarget | null;
 };
@@ -136,6 +165,12 @@ const chatDropZone = (
   if (hit?.closest("[data-new-section]")) {
     return { sectionKey: null, target: { kind: "new-section" } };
   }
+  if (hit?.closest("[data-favourites]")) {
+    return {
+      sectionKey: null,
+      target: { kind: "in-section", sectionKey: "favourites" },
+    };
+  }
   const element = sectionElementAt(list, hit, point);
   const sectionKey = element?.getAttribute("data-section-key") ?? null;
   const section = sections.find(({ key }) => key === sectionKey);
@@ -147,20 +182,13 @@ const chatDropZone = (
   }
 
   const movedKey = chatKey(chat.ref);
-  const row =
-    hit?.closest("[data-chat-key]") ??
-    // Below its last conversation.
-    (point.y > element.getBoundingClientRect().bottom
-      ? [...element.querySelectorAll("[data-chat-key]")].at(-1)
-      : null);
-  const rowKey = row?.getAttribute("data-chat-key");
   // The default lists follow the last messages: they have no place to give.
-  if (
-    sectionIdOf(section) === null ||
-    !row ||
-    !rowKey ||
-    element.getAttribute("data-open") !== "true"
-  ) {
+  const beside =
+    sectionIdOf(section) !== null &&
+    element.getAttribute("data-open") === "true"
+      ? placeAt(element, point)
+      : null;
+  if (!beside) {
     return {
       sectionKey,
       target: holds(section, movedKey)
@@ -169,10 +197,9 @@ const chatDropZone = (
     };
   }
 
-  const beside = { chatKey: rowKey, side: sideOf(row, point) };
   const others = section.chats.filter(({ ref }) => chatKey(ref) !== movedKey);
   const isInPlace =
-    rowKey === movedKey ||
+    beside.chatKey === movedKey ||
     (holds(section, movedKey) &&
       indexBeside(others, beside) ===
         section.chats.findIndex(({ ref }) => chatKey(ref) === movedKey));
